@@ -40,8 +40,7 @@ varied, positives per call than both papers, train a better proxy, and still run
   first. Within the handout's 0.1–5% range its F1 mode beats both papers on all three values in
   **14 of 14 settings with gold labels and 13 of 14 with Qwen labels**. Over all settings its
   Qwen-label F1 (0.396) ties SEALS (0.395) for the best of all methods.
-- **Limitation:** with Qwen's noisy labels, SEALS's neighbour search matches the F1 mode, because QSB's
-  random rows import the labeler's false alarms. A BERT final proxy would raise gold-label F1 to
+- **Limitation:** with Qwen's noisy labels, SEALS's neighbour search matches the F1 mode. A BERT final proxy would raise gold-label F1 to
   0.464, but it needs 600 expert-labelled rows and copies Qwen's false alarms (0.374), so it is
   reported only as a variant.
 
@@ -195,9 +194,8 @@ worth using only when the LLM is accurate, and the BERT variant leaves that deci
   The labeler check measured Qwen on a set with about 20% positives, where it looks precise (0.94 on
   Jigsaw threat), and the prevalence test counted Qwen's answers, which say "yes" to 11–21% of
   toxicity rows.
-- **Random rows import false positive labels.** In a needle table a random row is almost never
-  positive, yet Qwen says "yes" to many. Fewer random rows means fewer false positives in training
-  and more true positives found (0.204 against 0.185 per call). On its own this effect is not
+- **Fewer random rows: a small, uncertain gain.** With 5% instead of 15% random rows, F1 rose by
+  0.013 and true positives per call from 0.185 to 0.204. On its own this effect is not
   significant on the held-out seeds (41–28, p = 0.15), and with gold labels it disappears (0.415
   against 0.417).
 - **Why the check failed.** A labeler's precision depends on the share of positives $\pi$, given its

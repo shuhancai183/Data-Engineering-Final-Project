@@ -307,7 +307,7 @@ s.addTable([hrow(["Qwen labels, 90 runs", "F1", "Change"]), ...zebra([
 ])], { ...tbl, x: 0.6, y: 1.5, w: 12.1, colW: [6.1, 1.4, 4.6], fontSize: 15, rowH: 0.6 });
 txt(s, [
   { text: "BERT copied false alarms: ", options: { bold: true } }, { text: "chosen in 51 of 90 runs; Shark (Qwen precise) 0.753 vs 0.734 with LR, Jigsaw severe 0.210 vs 0.294. Both checks were fooled: the labeler check used a ~20%-positive set, and the prevalence test counts Qwen's answers (it says yes to 11–21% of toxicity rows).", options: { breakLine: true } },
-  { text: "Random rows import false positives: ", options: { bold: true } }, { text: "in a needle table Qwen says yes to many random rows. Alone not significant on held-out seeds (41–28, p = 0.15); with gold labels no effect." },
+  { text: "Fewer random rows: ", options: { bold: true } }, { text: "a small gain, not significant on held-out seeds (41–28, p = 0.15); with gold labels no effect." },
 ], { x: 0.6, y: 4.2, w: 12.1, h: 2.5, fontSize: 15, paraSpaceAfter: 8 });
 
 // B4 sweep curves
