@@ -25,7 +25,7 @@ const pres = new pptxgen();
 pres.layout = "LAYOUT_WIDE";
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
 pres.title = "Finding rare positives fast";
-pres.author = "Project 6 team";
+pres.author = "Group 7";
 const C = pres.SchemeColor;
 
 pres.defineSlideMaster({
@@ -63,8 +63,14 @@ const ppcX = G.qsb.ppc_true / G.chung.ppc_true, ppcL = G.qsb.ppc_true / G.lts_be
 pres.addSection({ title: "Talk" });
 let s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Talk" });
 s.addText("Finding rare positives fast", { placeholder: "title" });
-s.addText("QSB and QSB-Switch: more needles per LLM call and a better proxy, at query-engine speed\nProject 6, Direction B · NYU Data Engineering · Fall 2026", { placeholder: "body" });
-s.addNotes("[0:15] Our project is Direction B: finding rare positives cheaply. In seven minutes: the problem, our method, the results against both papers, why no method wins everything, and our final switching method.");
+s.addText([
+  { text: "QSB and QSB-Switch: more needles per LLM call and a better proxy, at query-engine speed", options: { breakLine: true } },
+  { text: "Project 6, Direction B · NYU Data Engineering · Fall 2026", options: { breakLine: true } },
+  { text: " ", options: { breakLine: true, fontSize: 10 } },
+  { text: "Group 7: Shuhan Cai · Heyao Tang · Raffael Davila", options: { bold: true, color: "FFFFFF", breakLine: true } },
+  { text: "github.com/shuhancai183/Data-Engineering-Final-Project" },
+], { placeholder: "body" });
+s.addNotes("[0:15] We are Group 7: Shuhan, Heyao and Raffael. Our project is Direction B: finding rare positives cheaply, and our code and results are on GitHub.");
 
 // ============================================================ 2 problem (0:50)
 s = content("Talk", "Cheap proxies fail exactly when positives are rare");
@@ -134,7 +140,7 @@ txt(s, [
   { text: "\"Genuine Shark Teeth Set, Perfect for Collectors\" …", options: { italic: true } },
 ], { x: 6.9, y: 4.95, w: 5.45, h: 1.15, fontSize: 14 });
 txt(s, "The first labels go to the rows closest to the query (QSB) or to the examples (QSB-Synth, used by our final method). The examples look like real ads, so they find positives sooner.", { x: 0.85, y: 6.2, w: 11.6, h: 0.55, fontSize: 13 });
-s.addNotes("[0:55] Our method, QSB, keeps LTS's cluster bandit and fixes what breaks on needles. One: the first ten percent of labels go to rows closest to the query, the filter's condition. Two: fifty clusters, ranked by similarity to the query. Three: the reward is simply a positive. Four: a logistic regression in the loop, retrained in milliseconds. Five: fifteen percent random rows. For the shark task, the query is one sentence. QSB-Synth instead asks the LLM to write twenty example ads, like ray skin wallets, and starts from rows closest to those. They look like real ads, so it finds positives sooner; our final method uses it.");
+s.addNotes("[0:45] Our method, QSB, keeps LTS's cluster bandit and fixes what breaks on needles. One: the first ten percent of labels go to rows closest to the query, the filter's condition. Two: fifty clusters, ranked by similarity to the query. Three: the reward is simply a positive. Four: a logistic regression in the loop, retrained in milliseconds. Five: fifteen percent random rows. QSB-Synth instead starts from twenty example ads written by the LLM, which look like real ads, so it finds positives sooner; our final method uses it.");
 
 // ============================================================ 5 results (1:00)
 s = content("Talk", "QSB-Switch tops each value with the mode built for it");
@@ -159,7 +165,7 @@ txt(s, [
   { text: `Each mode is best on its own value: positives mode ${f3(G.seals.ppc_true)} positives per call, kinds mode ${f2(KM.gold.kinds_coverage)} kinds, F1 mode ${f3(G.qsb_switch.proxy_f1)} F1. `, options: { bold: true } },
   { text: `QSB alone: ${ppcX.toFixed(1)}× more true positives per call than Chung and ${ppcL.toFixed(1)}× more than LTS, ${spd.toFixed(1)}× faster than LTS, above both papers on all three values whenever positives are rare (1.9% or less); it loses only where positives are common (Shark 5.5%, Toxic 7.9%). Gold labels, 90 runs each. The positives mode runs SEALS unchanged. *AnchorAL is handed 5 known positives.` },
 ], { x: 0.6, y: 5.65, w: 12.1, h: 1.1, fontSize: 13 });
-s.addNotes(`[1:00] Here are the three values with gold labels, ninety paired runs each. Our base sampler QSB, in amber, finds about nine times more true positives per call than Chung and almost four times more than LTS, covers more kinds, trains a better proxy, and runs three times faster than LTS. With gold labels it beats both papers on all three values whenever positives are rare, and loses only where they are common. The last bar in each chart is QSB-Switch in the mode built for that value: the positives mode, which runs SEALS, finds the most positives; the kinds mode covers the most kinds; the F1 mode has the best F1. These are three different modes, and the next slide shows why one mode cannot win all three.`);
+s.addNotes(`[0:50] Here are the three values with gold labels, ninety paired runs each. QSB, in amber, finds nine times more true positives per call than Chung and almost four times more than LTS, and runs three times faster than LTS. It beats both papers on all three values whenever positives are rare. The last bar in each chart is QSB-Switch in the mode built for that value: the positives mode, which runs SEALS, finds the most positives; the kinds mode covers the most kinds; the F1 mode has the best F1. The next slide shows why one mode cannot win all three.`);
 
 // ============================================================ 6 trade-off (1:00)
 s = content("Talk", "No method tops all three values: the trade-off is built in");
@@ -200,25 +206,35 @@ txt(s, [
   { text: `Gold F1 ${f3(G.qsb_switch.proxy_f1)}: best of all 13 methods at every budget (0.528 at 5,000 labels). `, options: { bold: true } },
   { text: "Rule chosen on seed 0 only; on held-out seeds 1–4 it scores 0.462 against 0.449 for the next best. BERT buys +0.047 gold F1 for about 4× the time per query. *Per query once the table's embeddings exist." },
 ], { x: 0.6, y: 5.3, w: 12.1, h: 1.3, fontSize: 14 });
-s.addNotes("[1:00] So our final method, QSB-Switch, has three modes, and the user's requirement picks one. The default is F1: QSB seeded by the LLM's example positives, and one BERT fine-tune at the end, but only if the LLM passes a check and the data have enough positives or a large budget. It has the best gold F1 of all thirteen methods at every budget, and the rule was chosen on one seed and tested on the other four. If speed matters most, the same mode with LR only takes about thirteen seconds per query. The positives mode is SEALS, unchanged, because nothing we built beat it on that value. The kinds mode uses five percent random rows, which the sweep found.");
+s.addNotes("[0:55] So our final method, QSB-Switch, has three modes, and the user's requirement picks one. The default is F1: QSB seeded by the LLM's example positives, and one BERT fine-tune at the end, but only if the LLM passes a check and the data have enough positives or a large budget. It has the best gold F1 of all thirteen methods at every budget. If speed matters most, the same mode with LR only takes about thirteen seconds per query. The positives mode is SEALS, unchanged, because nothing we built beat it on that value. The kinds mode uses five percent random rows, which the sweep found.");
 
 // ============================================================ 8 real LLM (0:40)
-s = content("Talk", "With a real LLM labeler (Qwen2.5-14B)");
-card(s, 0.6, 1.55, 12.1, 3.9);
+s = content("Talk", "Reflection: challenges and limitations");
+card(s, 0.6, 1.5, 5.9, 4.6);
+card(s, 6.8, 1.5, 5.9, 4.6);
+txt(s, "Challenges", { x: 0.9, y: 1.7, w: 5.3, h: 0.5, fontSize: 22, bold: true, color: HEX.teal });
 txt(s, [
-  { text: "Qwen is not always right. ", options: { bold: true, color: HEX.teal } },
-  { text: "On shark ads it is almost always right, but on toxic comments most of its \"yes\" answers are wrong.", options: { breakLine: true } },
-  { text: " ", options: { breakLine: true, fontSize: 10 } },
-  { text: "QSB still wins. ", options: { bold: true, color: HEX.teal } },
-  { text: "When positives are rare, QSB still beats both papers on all three values in almost every case.", options: { breakLine: true } },
-  { text: " ", options: { breakLine: true, fontSize: 10 } },
-  { text: "Our F1 mode trusted Qwen too much. ", options: { bold: true, color: HEX.rust } },
-  { text: `Its BERT model learned Qwen's mistakes, so its F1 (${f3(Q.qsb_switch.proxy_f1)}) fell below the same mode using LR alone (${f3(LATE.lr_only_f1_qwen)}).`, options: { breakLine: true } },
-  { text: " ", options: { breakLine: true, fontSize: 10 } },
-  { text: "With an accurate labeler, ", options: { bold: true, color: HEX.teal } },
-  { text: `the F1 mode is the best of all methods (F1 ${f3(G.qsb_switch.proxy_f1)}).` },
-], { x: 1.0, y: 1.9, w: 11.3, h: 3.4, fontSize: 21 });
-s.addNotes("[0:40] Now with a real LLM as the labeler. Qwen is not always right: on shark ads it is almost always right, but on toxic comments most of its yes answers are wrong. Even so, when positives are rare, QSB still beats both papers in almost every case. Our F1 mode trusted Qwen too much, so its BERT model learned Qwen's mistakes, and its F1 fell below the same mode with LR alone. With an accurate labeler, the F1 mode is the best of all methods.");
+  { text: "A real LLM labeler is noisy. ", options: { bold: true } },
+  { text: "Gemini was closed to new keys, so Qwen2.5-14B labelled every row on NYU's A100s. It is almost always right on shark ads, but most of its \"yes\" answers on toxic comments are wrong.", options: { breakLine: true } },
+  { text: " ", options: { breakLine: true, fontSize: 8 } },
+  { text: "QSB still wins, ", options: { bold: true } },
+  { text: "beating both papers in 12 of 18 settings with Qwen's labels.", options: { breakLine: true } },
+  { text: " ", options: { breakLine: true, fontSize: 8 } },
+  { text: "Our F1 mode trusted Qwen too much: ", options: { bold: true } },
+  { text: `its BERT learned Qwen's mistakes (F1 ${f3(Q.qsb_switch.proxy_f1)}, against ${f3(LATE.lr_only_f1_qwen)} with LR alone).` },
+], { x: 0.9, y: 2.35, w: 5.3, h: 3.6, fontSize: 18 });
+txt(s, "Limitations", { x: 7.1, y: 1.7, w: 5.3, h: 0.5, fontSize: 22, bold: true, color: HEX.rust });
+txt(s, [
+  { text: "One labeler, one small embedding. ", options: { bold: true } },
+  { text: "With MiniLM, even every row's label gives an LR proxy only 0.07 F1 on Toxic at 1%.", options: { breakLine: true } },
+  { text: " ", options: { breakLine: true, fontSize: 8 } },
+  { text: "Rarest rate 0.30%, ", options: { bold: true } },
+  { text: "not the 0.1% the handout mentions.", options: { breakLine: true } },
+  { text: " ", options: { breakLine: true, fontSize: 8 } },
+  { text: "QSB-Switch needs some human labels: ", options: { bold: true } },
+  { text: "its labeler check uses 100 expert rows per query. Next: judge the labeler at the table's own positive rate." },
+], { x: 7.1, y: 2.35, w: 5.3, h: 3.6, fontSize: 18 });
+s.addNotes("[0:45] Reflection. Our biggest challenge was the labeler. Gemini was closed to new keys, so Qwen labelled every row on NYU's A100s. It is right on shark ads, but most of its yes answers on toxic comments are wrong. QSB still beats both papers in 12 of 18 settings, but our F1 mode trusted Qwen too much, and its BERT learned Qwen's mistakes. Limitations: one labeler and a small embedding, which caps F1 on Toxic; our rarest rate is 0.3 percent; and the labeler check needs 100 human labels per query.");
 
 // ============================================================ 9 conclusion (0:20)
 s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Talk" });
