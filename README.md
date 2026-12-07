@@ -2,6 +2,8 @@
 
 **Project 6, Direction B (finding positives cheaply) · NYU Data Engineering · Fall 2026**
 
+**Group 7:** Shuhan Cai, Heyao Tang, Raffael Davila (see [Team and contributions](#team-and-contributions))
+
 ## Read this first
 
 | | |
@@ -276,3 +278,11 @@ earlier_work/   this repository before the final study: the first QSB benchmark 
 
 Datasets are not redistributed (Jigsaw's Kaggle licence); [code/README.md](code/README.md) explains how
 to download them. No API keys or personal paths are stored in this repository.
+
+## Team and contributions
+
+| Member | Contributions |
+| --- | --- |
+| **Heyao Tang** | Collected, prepared and analysed the datasets; built the core QSB sampler; ran the baselines from other papers and measured positives per call, kinds and F1 for core QSB, Chung et al. and LTS; wrote the first version of the report (core QSB and its comparison with Chung et al. and LTS). |
+| **Shuhan Cai** | Built all QSB variants on top of the core QSB (QSB+BERT, QSB-Auto, QSB-Synth, QSB-Anchor, QSB-Pool) and QSB-Switch with its three modes; did all of the LLM work (Qwen2.5-14B labelling, LLM-written keywords and examples, Gemini calibration); ran the baselines from other papers and the experiments on NYU's Burst cluster; measured all other results, including speed and token cost; developed the trade-off analysis of the three values; revised the report into its final version; made the slides; prepared this repository and its reproducibility instructions. |
+| **Raffael Davila** | Wrote the related work and the background analysis. |
