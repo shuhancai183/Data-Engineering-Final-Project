@@ -213,27 +213,24 @@ card(s, 0.6, 1.5, 5.9, 4.6);
 card(s, 6.8, 1.5, 5.9, 4.6);
 txt(s, "Challenges", { x: 0.9, y: 1.7, w: 5.3, h: 0.5, fontSize: 22, bold: true, color: HEX.teal });
 txt(s, [
+  { text: "Too few positives to learn from. ", options: { bold: true } },
+  { text: "At 0.5% positives, 500 random labels hold only 1–5. We had to find positives first: seeds from the query and from LLM-written examples.", options: { breakLine: true } },
+  { text: " ", options: { breakLine: true, fontSize: 8 } },
   { text: "A real LLM labeler is noisy. ", options: { bold: true } },
-  { text: "Gemini was closed to new keys, so Qwen2.5-14B labelled every row on NYU's A100s. It is almost always right on shark ads, but most of its \"yes\" answers on toxic comments are wrong.", options: { breakLine: true } },
+  { text: "Gemini was closed to new keys, so Qwen2.5-14B labelled every row on NYU's A100s. Most of its \"yes\" answers on toxic comments are wrong, yet QSB still beats both papers in 12 of 18 settings.", options: { breakLine: true } },
   { text: " ", options: { breakLine: true, fontSize: 8 } },
-  { text: "QSB still wins, ", options: { bold: true } },
-  { text: "beating both papers in 12 of 18 settings with Qwen's labels.", options: { breakLine: true } },
-  { text: " ", options: { breakLine: true, fontSize: 8 } },
-  { text: "A bigger proxy copied the mistakes: ", options: { bold: true } },
-  { text: `BERT learned Qwen's false alarms (F1 ${f3(Q.qsb_switch.proxy_f1)} vs ${f3(Q.qsb_synth.proxy_f1)} with LR), so the F1 mode uses LR.` },
-], { x: 0.9, y: 2.35, w: 5.3, h: 3.6, fontSize: 18 });
+  { text: "One method cannot win all three values, ", options: { bold: true } },
+  { text: "so QSB-Switch has three modes." },
+], { x: 0.9, y: 2.35, w: 5.3, h: 3.6, fontSize: 17 });
 txt(s, "Limitations", { x: 7.1, y: 1.7, w: 5.3, h: 0.5, fontSize: 22, bold: true, color: HEX.rust });
 txt(s, [
   { text: "One labeler, one small embedding. ", options: { bold: true } },
   { text: "With MiniLM, even every row's label gives an LR proxy only 0.07 F1 on Toxic at 1%.", options: { breakLine: true } },
   { text: " ", options: { breakLine: true, fontSize: 8 } },
   { text: "Rarest rate 0.30%, ", options: { bold: true } },
-  { text: "not the handout's 0.1%: our 0.1% test on Toxic gave F1 0 for every method.", options: { breakLine: true } },
-  { text: " ", options: { breakLine: true, fontSize: 8 } },
-  { text: "With noisy labels SEALS catches up: ", options: { bold: true } },
-  { text: "QSB's random rows bring in the LLM's false alarms. Next: fewer random rows when the labeler looks noisy." },
+  { text: "not the handout's 0.1%: our 0.1% test on Toxic gave F1 0 for every method." },
 ], { x: 7.1, y: 2.35, w: 5.3, h: 3.6, fontSize: 18 });
-s.addNotes("[0:45] Reflection. Our biggest challenge was the labeler. Gemini was closed to new keys, so Qwen labelled every row on NYU's A100s. It is right on shark ads, but most of its yes answers on toxic comments are wrong. QSB still beats both papers in 12 of 18 settings. A bigger proxy, BERT, learned Qwen's mistakes, so our F1 mode keeps the small LR proxy. Limitations: one labeler and a small embedding, which caps F1 on Toxic; our rarest rate is 0.3 percent, and our 0.1 percent test on Toxic gave F1 zero for every method; and with Qwen's noisy labels SEALS catches up with us, because our random rows bring in its false alarms.");
+s.addNotes("[0:45] Reflection. Our first challenge: with so few positives, a random sample has almost nothing to learn from, so we had to find positives first, from the query and from examples the LLM wrote. Second, the labeler: Gemini was closed to new keys, so Qwen labelled every row on NYU's A100s. Most of its yes answers on toxic comments are wrong, yet QSB still beats both papers in 12 of 18 settings. Third, no single method wins all three values, so QSB-Switch has three modes. Limitations: one labeler and a small embedding; and our rarest rate is 0.3 percent, and our test at 0.1 percent gave F1 zero for every method.");
 
 // ============================================================ 9 conclusion (0:20)
 s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Talk" });
