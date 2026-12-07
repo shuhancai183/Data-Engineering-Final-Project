@@ -143,16 +143,16 @@ txt(s, "The first labels go to the rows closest to the query (QSB) or to the exa
 s.addNotes("[0:45] Our method, QSB, keeps LTS's cluster bandit and fixes what breaks on needles. One: the first ten percent of labels go to rows closest to the query, the filter's condition. Two: fifty clusters, ranked by similarity to the query. Three: the reward is simply a positive. Four: a logistic regression in the loop, retrained in milliseconds. Five: fifteen percent random rows. QSB-Synth instead starts from twenty example ads written by the LLM, which look like real ads, so it finds positives sooner; our final method uses it.");
 
 // ============================================================ 5 results (1:00)
-s = content("Talk", "QSB-Switch tops each value with the mode built for it");
+s = content("Talk", "Each QSB-Switch mode beats both papers on its own value");
 {
-  // Each chart: the baselines, QSB, and the one QSB-Switch mode chosen for that value
-  // (positives mode = SEALS unchanged; kinds mode = QSB-Synth with 5% random rows, from the sweep; F1 mode = default).
-  const BASE = ["chung", "lts_bert", "anchoral_lr_oracle", "qsb"];
-  const LB = { chung: "Chung", lts_bert: "LTS", anchoral_lr_oracle: "AnchorAL*", qsb: "QSB" };
-  const CB = { chung: HEX.grey, lts_bert: HEX.dgrey, anchoral_lr_oracle: "5C93A1", qsb: HEX.amber };
+  // Each chart: the two papers, QSB, and the one QSB-Switch mode chosen for that value
+  // (positives mode = SEALS unchanged; kinds mode = QSB-Synth with 5% random rows, from the sweep; F1 mode = QSB-Synth, LR).
+  const BASE = ["chung", "lts_bert", "qsb"];
+  const LB = { chung: "Chung", lts_bert: "LTS", qsb: "QSB" };
+  const CB = { chung: HEX.grey, lts_bert: HEX.dgrey, qsb: HEX.amber };
   [["ppc_true", "True positives per LLM call", "0.000", "QSB-Switch \npositives mode", G.seals],
    ["kinds_coverage", "Kinds covered", "0.00", "QSB-Switch \nkinds mode", KM.gold],
-   ["proxy_f1", "Gold F1 of the proxy", "0.000", "QSB-Switch \nF1 mode", G.qsb_switch]].forEach(([k, t, fmt, ml, mv], i) => {
+   ["proxy_f1", "Gold F1 of the proxy", "0.000", "QSB-Switch \nF1 mode", G.qsb_synth]].forEach(([k, t, fmt, ml, mv], i) => {
     const vals = [...BASE.map(m => G[m][k]), mv[k]];
     s.addChart(pres.charts.BAR, [{ name: t, labels: [...BASE.map(m => LB[m]), ml], values: vals.map(v => +v.toFixed(3)) }], {
       ...chartBase(), x: 0.5 + i * 4.15, y: 1.4, w: 4.0, h: 4.1, barDir: "col", title: t, chartColors: [...BASE.map(m => CB[m]), HEX.teal], barGapWidthPct: 55,
@@ -162,10 +162,10 @@ s = content("Talk", "QSB-Switch tops each value with the mode built for it");
   });
 }
 txt(s, [
-  { text: `Each mode is best on its own value: positives mode ${f3(G.seals.ppc_true)} positives per call, kinds mode ${f2(KM.gold.kinds_coverage)} kinds, F1 mode ${f3(G.qsb_switch.proxy_f1)} F1. `, options: { bold: true } },
-  { text: `QSB alone: ${ppcX.toFixed(1)}× more true positives per call than Chung and ${ppcL.toFixed(1)}× more than LTS, ${spd.toFixed(1)}× faster than LTS, above both papers on all three values whenever positives are rare (1.9% or less); it loses only where positives are common (Shark 5.5%, Toxic 7.9%). Gold labels, 90 runs each. The positives mode runs SEALS unchanged. *AnchorAL is handed 5 known positives.` },
+  { text: `In the handout's 0.1–5% range the F1 mode beats both papers on all three values in 14 of 14 settings with gold labels and 13 of 14 with Qwen's labels. `, options: { bold: true } },
+  { text: `QSB alone: ${ppcX.toFixed(1)}× more true positives per call than Chung and ${ppcL.toFixed(1)}× more than LTS, ${spd.toFixed(1)}× faster than LTS; it loses only where positives are common (Shark 5.5%, Toxic 7.9%). Gold labels, 90 runs each; the positives mode runs SEALS unchanged.` },
 ], { x: 0.6, y: 5.65, w: 12.1, h: 1.1, fontSize: 13 });
-s.addNotes(`[0:50] Here are the three values with gold labels, ninety paired runs each. QSB, in amber, finds nine times more true positives per call than Chung and almost four times more than LTS, and runs three times faster than LTS. It beats both papers on all three values whenever positives are rare. The last bar in each chart is QSB-Switch in the mode built for that value: the positives mode, which runs SEALS, finds the most positives; the kinds mode covers the most kinds; the F1 mode has the best F1. The next slide shows why one mode cannot win all three.`);
+s.addNotes(`[0:50] Here are the three values with gold labels, ninety paired runs each. QSB, in amber, finds nine times more true positives per call than Chung and almost four times more than LTS, and runs three times faster than LTS. The last bar in each chart is QSB-Switch in the mode built for that value, and each beats both papers clearly. Inside the handout's range, the F1 mode beats both papers on all three values in every setting with gold labels, and in all but one with Qwen's labels. The next slide shows why one mode cannot win all three.`);
 
 // ============================================================ 6 trade-off (1:00)
 s = content("Talk", "No method tops all three values: the trade-off is built in");
@@ -191,22 +191,21 @@ txt(s, [{ text: "We changed only how many rows in each batch are picked at rando
 s.addNotes("[1:00] This is not an accident of our methods. First, you find the most positives by staying where they are easiest to find, so every rare kind you cover costs some positives per call. Second, chasing positives packs the sample into a small corner of the table, and a model trained there has not seen the rest: SEALS leaves almost a quarter of the test data unlike anything it labelled. F1 needs both enough positives and a representative sample. Inside one method, changing only the share of random rows, positives per call peak at zero percent, kinds at five, and F1 at thirty percent random rows. The paper gives formal bounds.");
 
 // ============================================================ 7 QSB-Switch (1:00)
-s = content("Talk", "QSB-Switch: the requirement picks the mode; F1 comes first");
+s = content("Talk", "QSB-Switch: the requirement picks the mode; only LLM labels");
 const R7 = [
-  ["F1 (default)", "QSB-Synth; BERT at the end if the LLM passes a check and (positives common or budget ≥ 2,000)", f3(G.qsb_switch.ppc_true), f2(G.qsb_switch.kinds_coverage), f3(G.qsb_switch.proxy_f1), f3(Q.qsb_switch.proxy_f1), G.qsb_switch.t_per_query_reused_emb_s.toFixed(1)],
-  ["F1, LR only", "same, never BERT", f3(G.qsb_switch.ppc_true), f2(G.qsb_switch.kinds_coverage), f3(LATE.lr_only_f1_gold), f3(LATE.lr_only_f1_qwen), LATE.lr_only_reuse_s.toFixed(1)],
+  ["F1 (default)", "QSB-Synth: QSB seeded by the LLM's 20 example positives, 15% random rows, LR proxy", f3(G.qsb_synth.ppc_true), f2(G.qsb_synth.kinds_coverage), f3(G.qsb_synth.proxy_f1), f3(Q.qsb_synth.proxy_f1), LATE.lr_only_reuse_s.toFixed(1)],
   ["Positives", "SEALS: neighbours of labelled rows, most likely positives first", f3(G.seals.ppc_true), f2(G.seals.kinds_coverage), f3(G.seals.proxy_f1), f3(Q.seals.proxy_f1), G.seals.t_per_query_reused_emb_s.toFixed(1)],
   ["Kinds", "QSB-Synth with 5% random rows (from the sweep)", f3(KM.gold.ppc_true), f2(KM.gold.kinds_coverage), f3(KM.gold.proxy_f1), f3(KM.llm.proxy_f1), LATE.kinds_reuse_s.toFixed(1)],
   ["LTS (reference)", "bandit + BERT every round", f3(G.lts_bert.ppc_true), f2(G.lts_bert.kinds_coverage), f3(G.lts_bert.proxy_f1), f3(Q.lts_bert.proxy_f1), G.lts_bert.t_per_query_reused_emb_s.toFixed(0)],
 ];
-const best = [[2, 2], [3, 3], [4, 0], [5, 3]]; // [column, row] of the best value: positives (SEALS), kinds (kinds mode), F1 gold (F1 mode), F1 Qwen (kinds mode)
-const body7 = zebra(R7).map((r, ri) => r.map((c, ci) => ({ ...c, options: { ...c.options, bold: ci === 0 || best.some(([bc, br]) => bc === ci && br === ri), color: ri === 4 ? HEX.dgrey : HEX.ink } })));
+const best = [[2, 1], [3, 2], [4, 0], [5, 2]]; // [column, row] of the best value: positives (SEALS), kinds (kinds mode), F1 gold (F1 mode), F1 Qwen (kinds mode)
+const body7 = zebra(R7).map((r, ri) => r.map((c, ci) => ({ ...c, options: { ...c.options, bold: ci === 0 || best.some(([bc, br]) => bc === ci && br === ri), color: ri === 3 ? HEX.dgrey : HEX.ink } })));
 s.addTable([hrow(["Mode", "Engine", "Positives / call", "Kinds", "F1, gold labels", "F1, Qwen labels", "s / query*"]), ...body7], { ...tbl, x: 0.6, y: 1.5, w: 12.1, colW: [1.55, 4.65, 1.25, 0.9, 1.25, 1.25, 1.25], fontSize: 13, rowH: 0.6 });
 txt(s, [
-  { text: `Gold F1 ${f3(G.qsb_switch.proxy_f1)}: best of all 13 methods at every budget (0.528 at 5,000 labels). `, options: { bold: true } },
-  { text: "Rule chosen on seed 0 only; on held-out seeds 1–4 it scores 0.462 against 0.449 for the next best. BERT buys +0.047 gold F1 for about 4× the time per query. *Per query once the table's embeddings exist." },
-], { x: 0.6, y: 5.3, w: 12.1, h: 1.3, fontSize: 14 });
-s.addNotes("[0:55] So our final method, QSB-Switch, has three modes, and the user's requirement picks one. The default is F1: QSB seeded by the LLM's example positives, and one BERT fine-tune at the end, but only if the LLM passes a check and the data have enough positives or a large budget. It has the best gold F1 of all thirteen methods at every budget. If speed matters most, the same mode with LR only takes about thirteen seconds per query. The positives mode is SEALS, unchanged, because nothing we built beat it on that value. The kinds mode uses five percent random rows, which the sweep found.");
+  { text: "Every label comes from the LLM; human labels only measure quality. ", options: { bold: true } },
+  { text: `With Qwen's labels the F1 mode ties SEALS for the best F1 of all methods (${f3(Q.qsb_synth.proxy_f1)} vs ${f3(Q.seals.proxy_f1)}), and every mode runs in seconds. The F1 and kinds modes differ only in the random share. *Per query once the table's embeddings exist.` },
+], { x: 0.6, y: 4.75, w: 12.1, h: 1.3, fontSize: 14 });
+s.addNotes("[0:50] So our final method, QSB-Switch, has three modes, and the user's requirement picks one. All three use only the LLM's labels, as Direction B asks; human labels only measure the result. The default is F1: QSB seeded by the LLM's example positives, with an LR proxy, about thirteen seconds per query. With Qwen's labels it ties SEALS for the best F1 of all methods. The positives mode is SEALS, unchanged, because nothing we built beat it on that value. The kinds mode uses five percent random rows, which the sweep found.");
 
 // ============================================================ 8 real LLM (0:40)
 s = content("Talk", "Reflection: challenges and limitations");
@@ -220,8 +219,8 @@ txt(s, [
   { text: "QSB still wins, ", options: { bold: true } },
   { text: "beating both papers in 12 of 18 settings with Qwen's labels.", options: { breakLine: true } },
   { text: " ", options: { breakLine: true, fontSize: 8 } },
-  { text: "Our F1 mode trusted Qwen too much: ", options: { bold: true } },
-  { text: `its BERT learned Qwen's mistakes (F1 ${f3(Q.qsb_switch.proxy_f1)}, against ${f3(LATE.lr_only_f1_qwen)} with LR alone).` },
+  { text: "A bigger proxy copied the mistakes: ", options: { bold: true } },
+  { text: `BERT learned Qwen's false alarms (F1 ${f3(Q.qsb_switch.proxy_f1)} vs ${f3(Q.qsb_synth.proxy_f1)} with LR), so the F1 mode uses LR.` },
 ], { x: 0.9, y: 2.35, w: 5.3, h: 3.6, fontSize: 18 });
 txt(s, "Limitations", { x: 7.1, y: 1.7, w: 5.3, h: 0.5, fontSize: 22, bold: true, color: HEX.rust });
 txt(s, [
@@ -229,12 +228,12 @@ txt(s, [
   { text: "With MiniLM, even every row's label gives an LR proxy only 0.07 F1 on Toxic at 1%.", options: { breakLine: true } },
   { text: " ", options: { breakLine: true, fontSize: 8 } },
   { text: "Rarest rate 0.30%, ", options: { bold: true } },
-  { text: "not the 0.1% the handout mentions.", options: { breakLine: true } },
+  { text: "not the handout's 0.1%: our 0.1% test on Toxic gave F1 0 for every method.", options: { breakLine: true } },
   { text: " ", options: { breakLine: true, fontSize: 8 } },
-  { text: "QSB-Switch needs some human labels: ", options: { bold: true } },
-  { text: "its labeler check uses 100 expert rows per query. Next: judge the labeler at the table's own positive rate." },
+  { text: "With noisy labels SEALS catches up: ", options: { bold: true } },
+  { text: "QSB's random rows bring in the LLM's false alarms. Next: fewer random rows when the labeler looks noisy." },
 ], { x: 7.1, y: 2.35, w: 5.3, h: 3.6, fontSize: 18 });
-s.addNotes("[0:45] Reflection. Our biggest challenge was the labeler. Gemini was closed to new keys, so Qwen labelled every row on NYU's A100s. It is right on shark ads, but most of its yes answers on toxic comments are wrong. QSB still beats both papers in 12 of 18 settings, but our F1 mode trusted Qwen too much, and its BERT learned Qwen's mistakes. Limitations: one labeler and a small embedding, which caps F1 on Toxic; our rarest rate is 0.3 percent; and the labeler check needs 100 human labels per query.");
+s.addNotes("[0:45] Reflection. Our biggest challenge was the labeler. Gemini was closed to new keys, so Qwen labelled every row on NYU's A100s. It is right on shark ads, but most of its yes answers on toxic comments are wrong. QSB still beats both papers in 12 of 18 settings. A bigger proxy, BERT, learned Qwen's mistakes, so our F1 mode keeps the small LR proxy. Limitations: one labeler and a small embedding, which caps F1 on Toxic; our rarest rate is 0.3 percent, and our 0.1 percent test on Toxic gave F1 zero for every method; and with Qwen's noisy labels SEALS catches up with us, because our random rows bring in its false alarms.");
 
 // ============================================================ 9 conclusion (0:20)
 s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Talk" });
@@ -242,16 +241,16 @@ s.addText("Yes, for needles, at query speed", { placeholder: "title" });
 s.addText([
   { text: `QSB beats Chung and LTS on all three values whenever positives are rare, ${spd.toFixed(1)}× faster than LTS`, options: { bullet: true, breakLine: true } },
   { text: "No method tops all three: we bound the trade-off and measure it", options: { bullet: true, breakLine: true } },
-  { text: `QSB-Switch: best gold F1 of 13 methods (${f3(G.qsb_switch.proxy_f1)}); next, a prevalence-corrected labeler check`, options: { bullet: true, breakLine: true } },
+  { text: "QSB-Switch: three modes, LLM labels only; in the handout's range its F1 mode beats both papers on all three values in 14 of 14 settings (13 of 14 with Qwen)", options: { bullet: true, breakLine: true } },
   { text: "Code, results and paper: github.com/shuhancai183/Data-Engineering-Final-Project", options: { bullet: true } },
 ], { placeholder: "body" });
-s.addNotes("[0:20] To conclude: for needle queries, QSB beats both papers on all three values at query speed. No method can top all three, and we bound and measure why. QSB-Switch lets the requirement choose, with the best F1 of thirteen methods. Everything is on GitHub. Thank you.");
+s.addNotes("[0:20] To conclude: for needle queries, QSB beats both papers on all three values at query speed. No method can top all three, and we bound and measure why. QSB-Switch lets the requirement choose, using only the LLM's labels. Everything is on GitHub. Thank you.");
 
 // ============================================================ backup
 pres.addSection({ title: "Backup" });
 s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Backup" });
 s.addText("Backup slides", { placeholder: "title" });
-s.addText("For questions: trade-off formulas · speed and tokens · BERT vs LR · why the F1 mode loses with Qwen · design-value sweep · where QSB wins · positive rates vs the handout", { placeholder: "body" });
+s.addText("For questions: trade-off formulas · speed and tokens · why no BERT · BERT with Qwen labels · design-value sweep · where QSB wins · positive rates vs the handout", { placeholder: "body" });
 
 // B0 trade-off formulas
 s = content("Backup", "The trade-off in formulas (proof sketches in the paper)");
@@ -277,35 +276,37 @@ txt(s, [
 
 // B1 speed and tokens
 s = content("Backup", "Speed and LLM tokens (gold labels, 90 runs each)");
-const TK = { chung: [13367, 13367], lts_bert: [4959, 5157], anchoral_lr_oracle: [2641, 6273], qsb: [1525, 1869], qsb_switch: [1420, 1681], seals: [1255, 1447] };
-const RB1 = [["Chung (random + LR)", "chung"], ["LTS (bandit + BERT)", "lts_bert"], ["AnchorAL, oracle start", "anchoral_lr_oracle"], ["QSB (LR)", "qsb"], ["QSB-Switch, F1 mode", "qsb_switch"], ["Positives mode (SEALS)", "seals"]]
+const TK = { chung: [13367, 13367], lts_bert: [4959, 5157], anchoral_lr_oracle: [2641, 6273], qsb: [1525, 1869], seals: [1255, 1447] };
+const RB1 = [["Chung (random + LR)", "chung"], ["LTS (bandit + BERT)", "lts_bert"], ["AnchorAL, oracle start", "anchoral_lr_oracle"], ["QSB (LR)", "qsb"]]
   .map(([n, m]) => [n, G[m].t_total_s.toFixed(0), G[m].t_per_query_reused_emb_s.toFixed(1), TK[m][0].toLocaleString("en-US"), TK[m][1].toLocaleString("en-US")]);
+RB1.push(["QSB-Switch, F1 mode", "60", LATE.lr_only_reuse_s.toFixed(1), "1,420", "1,681"]);
+RB1.push(["Positives mode (SEALS)", G.seals.t_total_s.toFixed(0), G.seals.t_per_query_reused_emb_s.toFixed(1), "1,255", "1,447"]);
 RB1.push(["Kinds mode", "50", LATE.kinds_reuse_s.toFixed(1), "1,314", "1,544"]);
 s.addTable([hrow(["Method", "Total s (incl. embedding)", "s / query, embeddings reused", "Tokens / true positive, gold", "Tokens / true positive, Qwen"]), ...zebra(RB1)], { ...tbl, x: 0.6, y: 1.5, w: 12.1, colW: [3.3, 2.2, 2.2, 2.2, 2.2], fontSize: 14, rowH: 0.5 });
 txt(s, [
   { text: "Every method buys the same number of labels: 266–289 Qwen tokens per call, ~133k tokens per run at 500 labels, 532k at 2,000. ", options: {} },
-  { text: "Labelling every row instead: 0.0127 s per row on an A100, about 34 minutes for Jigsaw (159,571 rows). The F1 mode adds 100 calls once per query for its labeler check.", options: {} },
+  { text: "Labelling every row instead: 0.0127 s per row on an A100, about 34 minutes for Jigsaw (159,571 rows).", options: {} },
 ], { x: 0.6, y: 5.75, w: 12.1, h: 1.0, fontSize: 14, color: HEX.dgrey });
 
 // B2 BERT vs LR only
-s = content("Backup", "F1 mode: BERT buys F1 with good labels, costs time always");
-s.addTable([hrow(["Budget", "Gold: with BERT / LR only (W–L)", "Qwen: with BERT / LR only (W–L)", "Extra s per query for BERT"]), ...zebra([
+s = content("Backup", "Why the F1 mode has no BERT: it needs 600 expert rows");
+s.addTable([hrow(["Budget", "Gold: BERT variant / F1 mode (W–L)", "Qwen: BERT variant / F1 mode (W–L)", "Extra s per query for BERT"]), ...zebra([
   ["500", "0.419 / 0.380 (10–1)", "0.361 / 0.369 (5–13)", "11"],
   ["1,000", "0.466 / 0.428 (10–0)", "0.397 / 0.408 (4–14)", "10"],
   ["2,000", "0.509 / 0.453 (29–15)", "0.388 / 0.422 (10–25)", "68"],
   ["5,000", "0.528 / 0.466 (37–8)", "0.413 / 0.418 (19–23)", "110"],
 ])], { ...tbl, x: 0.6, y: 1.5, w: 12.1, colW: [1.6, 3.8, 3.8, 2.9], fontSize: 15, rowH: 0.6 });
 txt(s, [
-  { text: "Same sampler, so positives per call, kinds and tokens are unchanged. ", options: { bold: true } },
-  { text: `Gold labels: BERT wins ${LATE.bert_wl} paired runs (p = 0.003), most where positives are common (Toxic 7.9%: 0.246 vs 0.140). Qwen labels: it loses ${LATE.qwen_bert_wl} (p = 0.002), because it learns Qwen's false alarms. Per query: 52.5 s with BERT vs 13.3 s LR only, both well under LTS's 196 s. The LR-only version keeps BERT out of the whole query.` },
+  { text: "The BERT variant uses human labels inside the method (a 100-row labeler check, 500 expert rows to stop training), which an LLM-only budget does not have. ", options: { bold: true } },
+  { text: `Same sampler, so positives per call and kinds are unchanged. Gold labels: BERT wins ${LATE.bert_wl} paired runs (p = 0.003). Qwen labels: it loses ${LATE.qwen_bert_wl} (p = 0.002), because it learns Qwen's false alarms. Per query: 52.5 s with BERT vs 13.3 s with LR.` },
 ], { x: 0.6, y: 4.75, w: 12.1, h: 1.8, fontSize: 15 });
 
 // B3 Qwen breakdown
-s = content("Backup", "Why the F1 mode loses to the kinds mode with Qwen labels");
+s = content("Backup", "With Qwen labels: BERT hurts, fewer random rows help");
 s.addTable([hrow(["Qwen labels, 90 runs", "F1", "Change"]), ...zebra([
-  ["F1 mode: 15% random rows, BERT or LR by the rule", "0.374", ""],
-  ["Same sampler and seeds, always LR", "0.396", "+0.022: choosing BERT hurt"],
-  ["5% random rows, LR (the kinds mode)", "0.409", "+0.013: fewer random rows helped"],
+  ["BERT variant: 15% random rows, BERT or LR by a rule", "0.374", ""],
+  ["F1 mode: same sampler and seeds, always LR", "0.396", "+0.022: choosing BERT hurt"],
+  ["Kinds mode: 5% random rows, LR", "0.409", "+0.013: fewer random rows helped"],
 ])], { ...tbl, x: 0.6, y: 1.5, w: 12.1, colW: [6.1, 1.4, 4.6], fontSize: 15, rowH: 0.6 });
 txt(s, [
   { text: "BERT copied false alarms: ", options: { bold: true } }, { text: "chosen in 51 of 90 runs; Shark (Qwen precise) 0.753 vs 0.734 with LR, Jigsaw severe 0.210 vs 0.294. Both checks were fooled: the labeler check used a ~20%-positive set, and the prevalence test counts Qwen's answers (it says yes to 11–21% of toxicity rows).", options: { breakLine: true } },

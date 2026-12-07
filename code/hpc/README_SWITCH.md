@@ -1,5 +1,8 @@
 # Update: QSB-Switch (F1 mode) and trade-off measurements
 
+Note: the `qsb_switch` runs below are the BERT variant of the F1 mode, which uses expert rows. The final
+QSB-Switch uses only LLM labels; its F1 mode is `qsb_synth` with the LR proxy (see the top-level README).
+
 1. A100 array, 20 tasks (gold / Qwen labels x 5 seeds x budgets {500, 2000} or {1000, 5000}), <= 4 h each:
    QSB-Switch = QSB seeded by Qwen's synthetic positives; BERT final proxy when the labeler passes a 100-row audit
    and (the prevalence switch fired or budget >= 2,000), else LR. Needs the Qwen assets from the earlier assets job.

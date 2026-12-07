@@ -11,7 +11,7 @@ directory used on NYU Burst (`p6/`), so the scripts run from here unchanged.
 | `repro/anchoral.py` | AnchorAL (query start and the paper's oracle start) |
 | `repro/extra_baselines.py` | QSB seeded by LLM-written synthetic positives (`qsb_synth`); SEALS and keyword rules come from `nhs` |
 | `repro/qsb_auto.py` | QSB-Auto: QSB plus a prevalence switch |
-| `repro/qsb_switch.py`, `repro/switch/` | **QSB-Switch, the final method**, and the seed-0 selection of its F1 rule (`rule_choice.json`) |
+| `repro/qsb_switch.py`, `repro/switch/` | The BERT variant of QSB-Switch's F1 mode (uses 600 expert rows, so not part of the final method) and the seed-0 selection of its rule (`rule_choice.json`). **QSB-Switch itself uses only LLM labels:** F1 mode = `qsb_synth`, positives mode = `seals`, kinds mode = `qsb_synth` with 5% random rows (`repro/sweep/`) |
 | `repro/qsb_pool.py`, `repro/qsb_anchor.py` | Variants that were tested and rejected (reported in the paper) |
 | `repro/label_vllm.py`, `repro/gen_llm_assets.py`, `repro/prompts/` | Qwen2.5-14B labels for every row, and Qwen's keywords and synthetic positives |
 | `repro/restore_llm_assets.py` | Rebuilds Qwen's keywords and synthetic positives from `results/llm_assets/` without a GPU |
@@ -24,7 +24,7 @@ directory used on NYU Burst (`p6/`), so the scripts run from here unchanged.
 
 Method names for `--methods`: `chung`, `lts_bert`, `anchoral_lr_query`, `anchoral_lr_oracle`, `seals`,
 `keyword_llm`, `qsb`, `qsb_bert`, `qsb_auto`, `qsb_auto_hy`, `qsb_synth`, `qsb_anchor`, `qsb_pool`,
-`qsb_switch`.
+`qsb_switch`. QSB-Switch's F1 mode is `qsb_synth`; `qsb_switch` runs its BERT variant.
 
 ## 1. Data
 

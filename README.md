@@ -8,8 +8,8 @@
 
 | | |
 | --- | --- |
-| **Short paper (8 pages)** | [paper/Project6_short_paper.pdf](paper/Project6_short_paper.pdf) |
-| Full report (26 pages, all experiments and proofs) | [paper/Project6_report_A100.pdf](paper/Project6_report_A100.pdf) |
+| **Final paper (ACM format, 10 pages + references)** | [paper/Project6_paper.pdf](paper/Project6_paper.pdf) |
+| Earlier short paper and full report (26 pages, all experiments and proofs). They describe QSB-Switch's earlier F1 mode with BERT, now reported as a variant | [short paper](paper/Project6_short_paper.pdf) · [full report](paper/Project6_report_A100.pdf) |
 | **Talk slides (7 minutes, 9 slides + 8 backup)** | [PDF](paper/Project6_slides_7min.pdf) · [PowerPoint](paper/Project6_slides_7min.pptx) |
 | Extended slides (21) | [PDF](paper/Project6_slides_A100.pdf) · [PowerPoint](paper/Project6_slides_A100.pptx) |
 | Code | [code/](code/) (how to run: [code/README.md](code/README.md)) |
@@ -36,19 +36,23 @@ varied, positives per call than both papers, train a better proxy, and still run
   With Qwen labels it still wins in 12 of 18.
 - **No method tops all three values at once.** We give a bound for each pair and a fit on 885 runs:
   finding more positives per call by narrowing the sample costs kinds and F1.
-- The final method, **QSB-Switch**, therefore has three modes and puts F1 first. It has the
-  **best gold-label F1 of all 13 methods at every budget** (0.464 at the headline budgets, 0.528 at
-  5,000 labels). It was chosen on seed 0 and tested on seeds 1–4.
-- **Limitation:** with Qwen labels its labeler check failed, because it judged Qwen on a positive-rich
-  set. A prevalence-corrected check fixes this in an offline analysis, which still needs a real run.
+- The final method, **QSB-Switch**, therefore has three modes, **uses only LLM labels** and puts F1
+  first. Within the handout's 0.1–5% range its F1 mode beats both papers on all three values in
+  **14 of 14 settings with gold labels and 13 of 14 with Qwen labels**. Over all settings its
+  Qwen-label F1 (0.396) ties SEALS (0.395) for the best of all methods.
+- **Limitation:** with Qwen's noisy labels, SEALS's neighbour search matches the F1 mode, because QSB's
+  random rows import the labeler's false alarms. A BERT final proxy would raise gold-label F1 to
+  0.464, but it needs 600 expert-labelled rows and copies Qwen's false alarms (0.374), so it is
+  reported only as a variant.
 
 ### QSB-Switch's three modes
 
-The user's requirement picks the mode; inside the F1 mode, the data decide the final proxy.
+The user's requirement picks the mode. No mode uses human labels: every label comes from the LLM, and
+human labels are used only to measure quality.
 
 | Mode | Use it for | Engine |
 | --- | --- | --- |
-| **F1 (default)** | a proxy to run over the whole table | QSB seeded by 20 LLM-written positives, 15% random rows; final proxy BERT if the labeler passes a 100-row check **and** (positives are common **or** the budget is at least 2,000), LR otherwise |
+| **F1 (default)** | a proxy to run over the whole table | QSB-Synth: QSB seeded by 20 LLM-written positives, 15% random rows, LR proxy |
 | Positives per call | a review queue of found matches | SEALS: each labelled row adds its 100 nearest neighbours as candidates; each batch takes the most likely positives |
 | Kinds | exploring a new predicate | QSB seeded by LLM-written positives, LR proxy, 5% random rows (chosen by the design-value sweep) |
 
@@ -56,24 +60,46 @@ The user's requirement picks the mode; inside the F1 mode, the data decide the f
 
 Mean of 90 runs per cell (9 settings × budgets 500 and 2,000 × 5 seeds). Positives per call counts
 true positives only, so an LLM's false alarms cannot inflate it; F1 is always measured against human
-labels. Bold: best in the column.
+labels. Bold: best in the column among methods that use only LLM labels. † uses human-labelled rows
+inside the method.
 
 | Method | Positives per call (gold labels) | Kinds (gold labels) | F1 (gold labels) | Positives per call (Qwen labels) | Kinds (Qwen labels) | F1 (Qwen labels) |
 | --- | --- | --- | --- | --- | --- | --- |
 | Chung (random + LR) | 0.021 | 0.45 | 0.308 | 0.021 | 0.45 | 0.275 |
-| LTS (bandit + BERT) | 0.051 | 0.49 | 0.252 | 0.050 | 0.57 | 0.260 |
-| AnchorAL, oracle start | 0.104 | 0.73 | 0.441 | 0.051 | 0.56 | 0.351 |
-| QSB (LR) | 0.192 | 0.75 | 0.417 | 0.166 | 0.74 | 0.392 |
-| **QSB-Switch, F1 mode** | 0.212 | 0.78 | **0.464** | 0.185 | 0.75 | 0.374 |
+| LTS (bandit + BERT) † | 0.051 | 0.49 | 0.252 | 0.050 | 0.57 | 0.260 |
+| AnchorAL, oracle start † | 0.104 | 0.73 | 0.441 | 0.051 | 0.56 | 0.351 |
+| QSB (LR) | 0.192 | 0.75 | **0.417** | 0.166 | 0.74 | 0.392 |
+| **QSB-Switch, F1 mode** (= QSB-Synth) | 0.212 | 0.78 | **0.417** | 0.185 | 0.75 | 0.396 |
 | **QSB-Switch, positives mode** (= SEALS) | **0.237** | 0.74 | 0.381 | **0.217** | 0.76 | 0.395 |
 | **QSB-Switch, kinds mode** | 0.229 | **0.81** | 0.415 | 0.204 | **0.78** | **0.409** |
+| F1 mode + BERT † (variant, not part of QSB-Switch) | 0.212 | 0.78 | 0.464 | 0.185 | 0.75 | 0.374 |
 
-- With gold labels each mode wins the value it is for, and no mode wins all three: the trade-off
-  that the paper bounds (§6 of the short paper, §10 of the report).
-- With Qwen labels the F1 mode is not the best on F1 (0.374); the kinds mode beats it 58–32 paired
-  runs (p = 0.008). See [Why the F1 mode loses with Qwen labels](#why-the-f1-mode-loses-with-qwen-labels).
+- No mode wins all three values: the positives mode has the most positives per call and the lowest
+  F1. This is the trade-off that the paper bounds (§5.8 of the final paper).
+- The F1 and kinds modes differ only in their random share (15% against 5%), and their F1 is the
+  same within noise (gold 0.417 against 0.415; Qwen 0.396 against 0.409, 28–41 on the held-out seeds,
+  p = 0.15). The F1 mode keeps its designed 15%; changing it now would be selection on the test settings.
+- Among methods that use only LLM labels, the best gold-label F1 is QSB-Anchor's 0.427, which the F1
+  mode ties (inside the handout's range the F1 mode wins 42–27 paired runs, p = 0.3).
 - The kinds mode's numbers come from the design-value sweep (8,460 runs), which re-ran the same
   settings and seeds. Its 15% default point reproduced the earlier runs exactly.
+
+### Within the handout's 0.1–5% range
+
+Seven of our nine positive rates are inside the range (Toxic 1% and 0.5%, Jigsaw threat 0.3%,
+Jigsaw severe 1.9% and 0.5%, Shark 1% and 0.5%); Toxic 7.9% and Shark 5.5% are above it. Inside the
+range, at budgets 500 and 2,000 (70 paired runs per comparison):
+
+| F1 mode against | Labels | True positives per call | Kinds | F1 |
+| --- | --- | --- | --- | --- |
+| Chung | Qwen | 69–0 (0.115 vs 0.008) | 67–3 (0.71 vs 0.32) | 67–3 (0.362 vs 0.203) |
+| LTS | Qwen | 69–0 (0.115 vs 0.024) | 52–6 (0.71 vs 0.47) | 66–4 (0.362 vs 0.194) |
+| SEALS | Qwen | 8–59 (0.115 vs 0.141) | 20–29, p = 0.25 (0.71 vs 0.73) | 24–46, p = 0.01 (0.362 vs 0.371) |
+| SEALS | gold | 16–50 (0.124 vs 0.135) | 26–23 (0.74 vs 0.69) | 49–19, p = 0.0004 (0.394 vs 0.352) |
+
+The F1 mode beats both papers on all three values in all 14 setting–budget cells with gold labels and
+in 13 with Qwen labels (not Jigsaw severe at 1.9% with 2,000 labels). SEALS is at least as strong with
+Qwen's noisy labels, and weaker on F1 with correct labels.
 
 ### Speed and LLM tokens
 
@@ -87,32 +113,32 @@ same table.
 | LTS (bandit + BERT) | 196 | 196 | 4,959 | 5,157 |
 | AnchorAL, oracle start | 50 | 3.2 | 2,641 | 6,273 |
 | QSB (LR) | 60 | 13.0 | 1,525 | 1,869 |
-| **QSB-Switch, F1 mode** | 99 | 52.5 | 1,420 | 1,681 |
+| **QSB-Switch, F1 mode** | 60 | 13.3 | 1,420 | 1,681 |
 | **QSB-Switch, positives mode** (= SEALS) | 50 | 3.1 | **1,255** | **1,447** |
 | **QSB-Switch, kinds mode** | 50 | 3.4 | 1,314 | 1,544 |
 
 - **Tokens per run are the same for every method,** since all buy the same number of labels: 266–289
-  Qwen tokens per call, about 133k tokens per run at 500 labels and 532k at 2,000. The F1 mode also
-  spends 100 calls (about 28k tokens) once per query on its labeler check, outside the budget.
-- **The F1 mode is slower** because it fine-tunes BERT once at the end in 62% of these runs (18 s
-  of training and 22 s scoring the table, on average). It is still about 2× faster than LTS, which
-  runs BERT inside its loop.
+  Qwen tokens per call, about 133k tokens per run at 500 labels and 532k at 2,000.
+- **No BERT anywhere in QSB-Switch.** The F1 mode's LR proxy keeps a query at 13.3 s once embeddings
+  exist, about 15× faster than LTS. The BERT variant below takes 52.5 s.
 - The kinds mode's times are those of the same sampler at its 15% default; the sweep measured the
   same 1.3 s sampling loop at 5% random.
 - Labelling every row with Qwen instead would take 0.0127 s per row on one A100, about 34 minutes for
   Jigsaw's 159,571 rows. The positives and kinds modes ran on CPU nodes, the others on A100 nodes, so
   their sampling-loop times (1–3 s against 10–11 s) are not directly comparable.
 
-### F1 mode: with BERT or with LR only
+### Why the F1 mode has no BERT
 
-The F1 mode samples with a fast LR model in the loop. Only its final proxy can be BERT: one fine-tune
-after sampling, then BERT scores the whole table. The table compares the mode as it is (BERT when the
-rule allows) with the same mode using LR only. Both use the same sampler and seeds, so they buy almost
-the same rows. Times are from the same A100 runs: the LR-only time removes BERT's training and
-scoring from each run and adds LR's (0.3 s).
+An earlier F1 mode trained a BERT final proxy when a rule allowed it. That variant needs human labels
+inside the method: a 100-row labeler check and LTS's 500-row expert validation set to stop BERT's
+training. Direction B fixes a budget of **LLM labels** and uses human labels only to measure quality,
+so QSB-Switch's F1 mode uses the LR proxy only. The table compares the two. Both use the same sampler
+and seeds, so they buy almost the same rows. Times are from the same A100 runs: the LR-only time
+removes BERT's training and scoring from each run and adds LR's (0.3 s).
 
-| Budgets 500 + 2,000, mean of 90 runs | F1 mode with BERT (as is) | F1 mode, LR only |
+| Budgets 500 + 2,000, mean of 90 runs | BERT variant (uses 600 expert rows) | **F1 mode** (LR, LLM labels only) |
 | --- | --- | --- |
+| Human-labelled rows used inside the method | 600 per query | none |
 | Positives per call (gold labels / Qwen labels) | 0.212 / 0.185 | 0.212 / 0.185 |
 | Kinds (gold labels / Qwen labels) | 0.78 / 0.75 | 0.78 / 0.75 |
 | **F1, gold labels** | **0.464** (BERT in 62% of runs) | 0.417 |
@@ -120,7 +146,7 @@ scoring from each run and adds LR's (0.3 s).
 | Total time per query, incl. embedding the table (s) | 99 | 60 |
 | Per query, embeddings reused (s) | 52.5 | 13.3 |
 | LLM tokens per true positive (gold labels / Qwen labels) | 1,420 / 1,681 | 1,420 / 1,681 |
-| Extra LLM calls per query | 100 (labeler check) | none (the check only gates BERT) |
+| Extra LLM calls per query | 100 (labeler check) | none |
 
 F1 by budget (mean of 45 runs per cell; W–L = paired runs where the BERT rule beats LR only, or loses):
 
@@ -134,8 +160,8 @@ F1 by budget (mean of 45 runs per cell; W–L = paired runs where the BERT rule 
 **Analysis.**
 
 - **Same rows, same cost of labels.** BERT changes only the final model, so positives per call,
-  kinds and tokens per positive are unchanged. The BERT version also spends 100 LLM calls once per
-  query on the labeler check; the LR-only version does not need it.
+  kinds and tokens per positive are unchanged. The BERT variant also spends 100 LLM calls once per
+  query on the labeler check.
 - **With correct labels BERT is worth it, and more so with more labels.** It wins 39–16 paired runs
   (p = 0.003) and gains +0.039 F1 at 500 labels, rising to +0.062 at 5,000. In the 56 runs where it
   was chosen, F1 is 0.527 against 0.451. It helps most where positives are common (Toxic at its
@@ -147,20 +173,20 @@ F1 by budget (mean of 45 runs per cell; W–L = paired runs where the BERT rule 
   labels). The LR-only version keeps the whole query at the speed the project asks for: LR inside
   the loop, milliseconds per retrain, no BERT anywhere. Both versions are still faster than LTS (196 s).
   On the CPU nodes, where loops of this kind run faster, the LR-only sampler took 3.4 s per query.
-- **When to use which.** BERT pays off only when the labels are accurate and the user can wait about
-  a minute. With a real LLM labeler and no reliable check of its precision, the LR-only version is
-  both faster and more accurate in our runs.
+- **Decision.** BERT pays off only with accurate labels, about a minute per query, and expert rows to
+  stop its training. With a real LLM labeler and an LLM-only budget, the LR version is faster and more
+  accurate in our runs, so it is the final F1 mode.
 
-### Why the F1 mode loses with Qwen labels
+### Why the BERT variant loses with Qwen labels
 
 At query time every label comes from the LLM; the gold-label runs simulate a perfect LLM. BERT is
-worth using only when the LLM is accurate, and the F1 mode leaves that decision to a labeler check.
+worth using only when the LLM is accurate, and the BERT variant leaves that decision to a labeler check.
 
 | Qwen labels, mean of 90 runs | F1 | Change |
 | --- | --- | --- |
-| F1 mode: 15% random rows, BERT or LR by the rule | 0.374 | |
-| Same sampler and seeds, always LR | 0.396 | +0.022: choosing BERT hurt |
-| 5% random rows, LR (the kinds mode) | 0.409 | +0.013: fewer random rows helped |
+| BERT variant: 15% random rows, BERT or LR by the rule | 0.374 | |
+| F1 mode: same sampler and seeds, always LR | 0.396 | +0.022: choosing BERT hurt |
+| Kinds mode: 5% random rows, LR | 0.409 | +0.013: fewer random rows helped |
 
 - **BERT copied Qwen's false alarms (most of the gap).** BERT was chosen in 51 of 90 runs; there
   F1 was 0.407 against 0.445 for LR with the same sampler and seeds. It helped only where Qwen is accurate (Shark,
@@ -174,16 +200,17 @@ worth using only when the LLM is accurate, and the F1 mode leaves that decision 
   and more true positives found (0.204 against 0.185 per call). On its own this effect is not
   significant on the held-out seeds (41–28, p = 0.15), and with gold labels it disappears (0.415
   against 0.417).
-- **Proposed fix, not yet run for real.** Judge the labeler at the table's own prevalence $\pi$,
-  estimated from the random rows, using its recall $r$ and false-alarm rate $f$ on the check rows:
+- **Why the check failed.** A labeler's precision depends on the share of positives $\pi$, given its
+  recall $r$ and false-alarm rate $f$:
 
 ```math
 \text{precision}(\pi) = \frac{r\,\pi}{r\,\pi + f\,(1-\pi)}
 ```
 
-  Offline this trusts Qwen on Shark only and lifts the F1 mode to 0.402. That removes the BERT damage
-  but would still trail the kinds mode's 0.409, so with a noisy labeler the F1 mode should probably
-  also use 5% random rows. That is a hypothesis for a held-out test.
+  For Jigsaw threat ($r = 0.85$, $f \approx 1.2\%$) this is 0.94 at 20% positives, as in the check
+  rows, but 0.17 at the table's 0.3%. In a needle table even a fairly precise LLM gives many false
+  alarms; a stronger LLM should move the results toward the gold-label runs, by an amount that
+  depends on its false-alarm rate. We have not tested one.
 
 ## Why no method tops all three values
 
@@ -239,7 +266,7 @@ F_1 \approx \alpha_{\text{setting}} + 0.081\,\ln(\text{positives found}) + 0.111
 | Gold labels, budgets 500 + 2,000 | Positives per call | $n_{\text{eff}}/B$ | Test share never sampled | Kinds | F1 |
 | --- | --- | --- | --- | --- | --- |
 | SEALS (positives mode) | 0.237 | 0.20 | 23% | 0.74 | 0.381 |
-| QSB-Switch, F1 mode | 0.212 | 0.60 | 1% | 0.78 | 0.464 |
+| QSB-Switch, F1 mode | 0.212 | 0.60 | 1% | 0.78 | 0.417 |
 | QSB | 0.192 | 0.62 | 1% | 0.75 | 0.417 |
 | Chung (random) | 0.021 | 0.80 | 0% | 0.45 | 0.308 |
 
@@ -258,13 +285,13 @@ guarantee. They do not prove that every algorithm must lose F1, because a narrow
 The case that no method tops all three rests on these bounds together with the data (3, 4, and no
 method winning all three values in any setting). Kinds and F1 mostly move together, since a proxy
 cannot recognise kinds it never saw; the main conflict is positives per call against the other two.
-Full derivations: §10 of the [report](paper/Project6_report_A100.pdf), §6 of the
-[short paper](paper/Project6_short_paper.pdf).
+Full derivations: §5.8 of the [final paper](paper/Project6_paper.pdf), §10 of the
+[report](paper/Project6_report_A100.pdf), §6 of the [short paper](paper/Project6_short_paper.pdf).
 
 ## Repository layout
 
 ```text
-paper/          short paper, full report, slides (PDF + PPTX); paper/source/ has the Markdown and build scripts
+paper/          final paper, earlier short paper and full report, slides (PDF + PPTX); paper/source/ has the sources
 code/           everything that produced the numbers (see code/README.md)
   repro/          all methods, the experiment runner, summaries, rule selection, design-value sweep
   hpc/            NYU Burst Slurm jobs (A100 for embeddings, BERT and Qwen; CPU for LR-only methods)

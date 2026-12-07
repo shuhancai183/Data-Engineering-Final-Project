@@ -318,7 +318,8 @@ def job(task, pos_rate, seed, methods, log, budgets=BUDGETS, labeler="reference"
                           "anchor_rows": sa.n_anchor_rows, "anchor_llm_pos": sa.n_anchor_pos,
                           "anchor_params": json.dumps(params, sort_keys=True)})
             elif m == "qsb_switch":
-                # QSB-Switch, F1 mode (qsb_switch.py). Labeler audit, once per query: the LLM answers 100 rows of the
+                # BERT variant of QSB-Switch's F1 mode (qsb_switch.py); it uses expert rows, so the final QSB-Switch
+                # F1 mode is qsb_synth (LR, LLM labels only). Labeler audit, once per query: the LLM answers 100 rows of the
                 # expert set (100 extra calls, reported in audit_calls, not in the budget); if fewer than half of its
                 # "yes" answers are right, the labeler is not trusted and the proxy stays LR.
                 from nhs.paths import DATA

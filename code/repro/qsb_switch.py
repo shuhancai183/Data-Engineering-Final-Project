@@ -1,5 +1,13 @@
-"""QSB-Switch, F1 mode (the default of the switching method): QSB seeded from LLM-written synthetic positives, with
-QSB-Auto's prevalence test watching its random rows. Sampling never changes; the caller picks the final proxy:
+"""QSB-Switch's F1 mode with a BERT final proxy: the BERT variant reported in the paper as "F1 mode + BERT".
+
+QSB-Switch itself uses only LLM labels. Its F1 mode is QSB-Synth with the LR proxy (method ``qsb_synth``); its
+positives mode is ``seals``; its kinds mode is ``qsb_synth`` with 5% random rows (the design-value sweep). This
+module is kept so that the BERT variant's 360 runs can be reproduced. That variant uses human labels inside the
+method (a 100-row labeler audit and LTS's 500-row expert validation set for BERT's early stopping), which a fixed
+budget of LLM labels does not provide, so it is not part of QSB-Switch.
+
+The variant samples exactly as QSB-Synth, with QSB-Auto's prevalence test watching its random rows; the caller
+picks the final proxy:
 
   BERT (one fine-tune, LTS recipe)  if the labeler passes the audit AND (the switch fired OR budget >= 2,000)
   LR (balanced, MiniLM)              otherwise
