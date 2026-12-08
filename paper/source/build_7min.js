@@ -98,7 +98,7 @@ s.addTable([hrow(["Dataset", "Role", "Positive rates run"]), ...zebra([
 txt(s, [
   { text: "Baselines re-implemented: Chung, LTS, AnchorAL, SEALS, plus Qwen-written keywords and examples", options: { bullet: true, breakLine: true } },
   { text: "Budgets 500 and 2,000 labels (plus 1,000 and 5,000), 5 seeds: 90 paired runs per method", options: { bullet: true, breakLine: true } },
-  { text: "Two labelers: gold labels, and Qwen2.5-14B labelling every row", options: { bullet: true, breakLine: true } },
+  { text: "Two labelers: Qwen2.5-14B labelling every row, and gold labels used as a perfect, strong LLM", options: { bullet: true, breakLine: true } },
   { text: "F1 always measured on human labels", options: { bullet: true, breakLine: true } },
   { text: "All on NYU Burst A100s: about 60 GPU-hours", options: { bullet: true } },
 ], { x: 7.6, y: 1.55, w: 5.1, h: 3.6, fontSize: 15, paraSpaceAfter: 8 });
@@ -109,7 +109,7 @@ txt(s, [
   { text: "Kinds", options: { bold: true } }, { text: " = share of 20 clusters of the positives that the sample hits.   " },
   { text: "F1", options: { bold: true } }, { text: " = the final proxy's F1 on a held-out test set." },
 ], { x: 0.85, y: 5.12, w: 11.6, h: 1.1, fontSize: 16 });
-s.addNotes("[0:40] We used four datasets with human labels: Toxic Conversations to reproduce Chung, two naturally rare Jigsaw labels, and LTS's shark ads, at nine positive rates. Every method gets the same budget and labels. We ran everything twice: with gold labels, and with Qwen 2.5 14B labelling every row on NYU's A100s. We measure true positives per LLM call, kinds of positives covered, and the proxy's F1 on human labels.");
+s.addNotes("[0:40] We used four datasets with human labels: Toxic Conversations to reproduce Chung, two naturally rare Jigsaw labels, and LTS's shark ads, at nine positive rates. Every method gets the same budget and labels. We ran everything twice: with Qwen 2.5 14B labelling every row on NYU's A100s, and with the gold labels standing in for a perfect, strong LLM. We measure true positives per LLM call, kinds of positives covered, and the proxy's F1 on human labels.");
 
 // ============================================================ 4 QSB (0:55)
 s = content("Talk", "QSB: an LTS-style bandit that finds needles in milliseconds");
@@ -136,7 +136,7 @@ s = content("Talk", "QSB: an LTS-style bandit that finds needles in milliseconds
   box(X.l3, R1, "3", "Reward, retrain", "Each positive is a win for its cluster, and each negative is a loss. The LR is retrained in milliseconds.");
   box(X.l4, R1, "4", "Pick clusters", "For each of 21 slots, every cluster draws a random score from its wins and losses. The top score wins.");
   box(X.l4, R2, "5", "Pick 25 rows", "The LR picks its likeliest positives in those clusters. Four random rows (15%) come from the whole table.");
-  box(X.l3, R2, "6", "LLM labels rows", "The LLM labels the 25 rows positive or negative. Gold-label runs use human labels as a perfect LLM.");
+  box(X.l3, R2, "6", "LLM labels rows", "The LLM labels the 25 rows positive or negative. These labels go back to step 3.");
   box(X.out, R1, "7", "Output", "When the label budget (500 or 2,000) is spent, the last LR runs over the whole table.", HEX.sand);
   const m1 = R1 + H / 2, m2 = R2 + H / 2;
   arrow(X.s1 + W, m1, X.s2, m1);
