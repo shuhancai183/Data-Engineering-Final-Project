@@ -132,12 +132,12 @@ s = content("Talk", "QSB: an LTS-style bandit that finds needles in milliseconds
   txt(s, "The loop: one batch of 25 rows per round", { x: X.l3, y: 1.42, w: 4.6, h: 0.3, fontSize: 12, bold: true, color: HEX.teal });
   txt(s, "Exit", { x: X.out, y: 1.42, w: W, h: 0.3, fontSize: 12, bold: true, color: HEX.dgrey });
   box(X.s1, R1, "1", "Make 50 clusters", "We split the rows into 50 clusters once. Clusters near the query get a head start in step 5.");
-  box(X.s2, R1, "2", "Pick seeds", "The first 10% of labels go to the rows nearest the query, at most 3 per cluster.");
+  box(X.s2, R1, "2", "Pick seeds", "Up to 10% of the label budget (50 of 500 labels) goes to the rows nearest the query, at most 3 per cluster.");
   box(X.l3, R1, "3", "LLM labels rows", "The LLM labels each row positive or negative. In gold-label runs, human labels act as a perfect LLM.");
   box(X.l4, R1, "4", "Reward, retrain", "Each positive is a win for its cluster, and each negative is a loss. The LR is retrained in milliseconds.");
   box(X.l4, R2, "5", "Pick clusters", "For each of 21 slots, every cluster draws a random score from its wins and losses. The top score wins.");
   box(X.l3, R2, "6", "Pick 25 rows", "The LR picks its likeliest positives in those clusters. Four random rows (15%) come from the whole table.");
-  box(X.out, R1, "7", "Output", "When the budget (500 or 2,000 labels) is spent, the last LR runs over the whole table.", HEX.sand);
+  box(X.out, R1, "7", "Output", "When the label budget (500 or 2,000) is spent, the last LR runs over the whole table.", HEX.sand);
   const m1 = R1 + H / 2, m2 = R2 + H / 2;
   arrow(X.s1 + W, m1, X.s2, m1);
   arrow(X.s2 + W, m1, X.l3, m1);
