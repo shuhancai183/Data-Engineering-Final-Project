@@ -115,7 +115,7 @@ s.addNotes("[0:40] We used four datasets with human labels: Toxic Conversations 
 s = content("Talk", "QSB: an LTS-style bandit that finds needles in milliseconds");
 {
   // flow: setup (1-2) -> loop (3 -> 4 -> 5 -> 6 -> 3) -> exit when the budget is spent
-  const W = 2.1, H = 1.45, R1 = 1.75, R2 = 3.5;
+  const W = 2.1, H = 1.52, R1 = 1.75, R2 = 3.55;
   const X = { s1: 0.6, s2: 3.0, l3: 5.5, l4: 7.9, out: 10.6 };
   const arrow = (x1, y1, x2, y2) => s.addShape(pres.shapes.LINE, { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1),
     flipH: x2 < x1, flipV: y2 < y1, line: { color: HEX.dgrey, width: 1.75, endArrowType: "triangle" } });
@@ -125,7 +125,7 @@ s = content("Talk", "QSB: an LTS-style bandit that finds needles in milliseconds
     s.addShape(pres.shapes.OVAL, { x: x + 0.1, y: y + 0.1, w: 0.32, h: 0.32, fill: { color: HEX.amber }, line: { color: HEX.amber } });
     txt(s, n, { x: x + 0.1, y: y + 0.1, w: 0.32, h: 0.32, fontSize: 12, bold: true, align: "center", valign: "middle" });
     txt(s, h, { x: x + 0.5, y: y + 0.1, w: W - 0.58, h: 0.32, fontSize: 13, bold: true, color: HEX.teal, valign: "middle" });
-    txt(s, d, { x: x + 0.12, y: y + 0.48, w: W - 0.22, h: H - 0.52, fontSize: 11.5 });
+    txt(s, d, { x: x + 0.12, y: y + 0.48, w: W - 0.22, h: H - 0.52, fontSize: 11 });
   };
   txt(s, "Once, before labelling", { x: 0.6, y: 1.42, w: 4.5, h: 0.3, fontSize: 12, bold: true, color: HEX.dgrey });
   card(s, X.l3 - 0.12, 1.38, 2 * W + 0.3 + 0.24, R2 + H + 0.12 - 1.38);
@@ -133,7 +133,7 @@ s = content("Talk", "QSB: an LTS-style bandit that finds needles in milliseconds
   txt(s, "Exit", { x: X.out, y: 1.42, w: W, h: 0.3, fontSize: 12, bold: true, color: HEX.dgrey });
   box(X.s1, R1, "1", "Make 50 clusters", "We split the rows into 50 clusters once. Clusters near the query get a head start in step 5.");
   box(X.s2, R1, "2", "Pick seeds", "Up to 10% of the label budget (50 of 500 labels) goes to the rows nearest the query, at most 3 per cluster.");
-  box(X.l3, R1, "3", "LLM labels rows", "The LLM labels each row positive or negative. In gold-label runs, human labels act as a perfect LLM.");
+  box(X.l3, R1, "3", "LLM labels rows", "The LLM labels the step 2 seeds, then each step 6 batch, positive or negative. Gold-label runs use human labels as a perfect LLM.");
   box(X.l4, R1, "4", "Reward, retrain", "Each positive is a win for its cluster, and each negative is a loss. The LR is retrained in milliseconds.");
   box(X.l4, R2, "5", "Pick clusters", "For each of 21 slots, every cluster draws a random score from its wins and losses. The top score wins.");
   box(X.l3, R2, "6", "Pick 25 rows", "The LR picks its likeliest positives in those clusters. Four random rows (15%) come from the whole table.");
@@ -149,22 +149,22 @@ s = content("Talk", "QSB: an LTS-style bandit that finds needles in milliseconds
   arrow(X.l4, m2, X.l3 + W, m2);
   arrow(X.l3 + W / 2, R2, X.l3 + W / 2, R1 + H);
 }
-card(s, 0.6, 5.17, 12.1, 1.76, HEX.sand);
-txt(s, "Where do the first labels go? Example: the shark task", { x: 0.85, y: 5.2, w: 11.6, h: 0.32, fontSize: 14, bold: true, color: HEX.teal });
-card(s, 0.85, 5.54, 5.75, 0.94, HEX.white);
+card(s, 0.6, 5.28, 12.1, 1.66, HEX.sand);
+txt(s, "Where do the first labels go? Example: the shark task", { x: 0.85, y: 5.31, w: 11.6, h: 0.3, fontSize: 14, bold: true, color: HEX.teal });
+card(s, 0.85, 5.63, 5.75, 0.88, HEX.white);
 txt(s, [
   { text: "QSB: the query (the filter's condition)", options: { bold: true, breakLine: true } },
     { text: "\"The ad sells a product made from a real shark, ray or chimaera … Exclude fossils, single teeth, replicas.\"", options: { italic: true } },
-], { x: 1.0, y: 5.58, w: 5.5, h: 0.88, fontSize: 12 });
-card(s, 6.75, 5.54, 5.7, 0.94, HEX.white);
+], { x: 1.0, y: 5.66, w: 5.5, h: 0.83, fontSize: 12 });
+card(s, 6.75, 5.63, 5.7, 0.88, HEX.white);
 txt(s, [
   { text: "QSB-Synth: 20 examples written by the LLM", options: { bold: true, breakLine: true } },
   { text: "\"Ray Skin Wallets - Durable and Stylish\"", options: { italic: true, breakLine: true } },
   { text: "\"Shark Jaw Decor for Your Living Room\"", options: { italic: true, breakLine: true } },
   { text: "\"Genuine Shark Teeth Set, Perfect for Collectors\" …", options: { italic: true } },
-], { x: 6.9, y: 5.58, w: 5.45, h: 0.88, fontSize: 12 });
-txt(s, "Step 2 seeds near the query (QSB) or near the examples (QSB-Synth, used by our final method). The examples look like real ads, so they find positives sooner.", { x: 0.85, y: 6.54, w: 11.6, h: 0.35, fontSize: 12 });
-s.addNotes("[0:45] QSB keeps LTS's cluster bandit and fixes what breaks on needles. First, fifty clusters, and seeds: the rows nearest the query. Then the loop. The LLM labels the rows. Each positive is a win for its cluster, each negative a loss, and the logistic regression is retrained in milliseconds. Thompson sampling: each cluster draws a random score from its record, clusters near the query with a head start, and the highest wins; the LR picks its likeliest positives there, plus four random rows. When the budget is spent, the last LR runs over the table. QSB-Synth seeds from LLM-written examples instead; our final method uses it.");
+], { x: 6.9, y: 5.66, w: 5.45, h: 0.83, fontSize: 12 });
+txt(s, "Step 2 seeds near the query (QSB) or near the examples (QSB-Synth, used by our final method). The examples look like real ads, so they find positives sooner.", { x: 0.85, y: 6.56, w: 11.6, h: 0.33, fontSize: 12 });
+s.addNotes("[0:45] QSB keeps LTS's cluster bandit and fixes what breaks on needles. First, fifty clusters, and seeds: the rows nearest the query. Then the loop. The LLM labels the seeds, then each new batch. Each positive is a win for its cluster, each negative a loss, and the logistic regression is retrained in milliseconds. Thompson sampling: each cluster draws a random score from its record, clusters near the query with a head start, and the highest wins; the LR picks its likeliest positives there, plus four random rows. When the budget is spent, the last LR runs over the table. QSB-Synth seeds from LLM-written examples instead; our final method uses it.");
 
 // ============================================================ 5 results (1:00)
 s = content("Talk", "Each QSB-Switch mode beats both papers on its own value");
