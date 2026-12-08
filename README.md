@@ -9,9 +9,7 @@
 | | |
 | --- | --- |
 | **Final paper (ACM format, 10 pages + references)** | [paper/Project6_paper.pdf](paper/Project6_paper.pdf) |
-| Earlier short paper and full report (26 pages, all experiments and proofs). They describe QSB-Switch's earlier F1 mode with BERT, now reported as a variant | [short paper](paper/Project6_short_paper.pdf) · [full report](paper/Project6_report_A100.pdf) |
-| **Talk slides (7 minutes, 9 slides + 8 backup)** | [PDF](paper/Project6_slides_7min.pdf) · [PowerPoint](paper/Project6_slides_7min.pptx) |
-| Extended slides (21) | [PDF](paper/Project6_slides_A100.pdf) · [PowerPoint](paper/Project6_slides_A100.pptx) |
+| **Talk slides (7 minutes, 9 slides + 8 backup)** | [paper/Project6_slides_7min.pptx](paper/Project6_slides_7min.pptx) |
 | Code | [code/](code/) (how to run: [code/README.md](code/README.md)) |
 | Raw results | [results/](results/) (one CSV row per run) |
 
@@ -283,13 +281,12 @@ guarantee. They do not prove that every algorithm must lose F1, because a narrow
 The case that no method tops all three rests on these bounds together with the data (3, 4, and no
 method winning all three values in any setting). Kinds and F1 mostly move together, since a proxy
 cannot recognise kinds it never saw; the main conflict is positives per call against the other two.
-Full derivations: §5.8 of the [final paper](paper/Project6_paper.pdf), §10 of the
-[report](paper/Project6_report_A100.pdf), §6 of the [short paper](paper/Project6_short_paper.pdf).
+Full derivations: §5.8 of the [final paper](paper/Project6_paper.pdf).
 
 ## Repository layout
 
 ```text
-paper/          final paper, earlier short paper and full report, slides (PDF + PPTX); paper/source/ has the sources
+paper/          final paper (PDF) and 7-minute talk slides (PPTX); paper/source/ has the slide script
 code/           everything that produced the numbers (see code/README.md)
   repro/          all methods, the experiment runner, summaries, rule selection, design-value sweep
   hpc/            NYU Burst Slurm jobs (A100 for embeddings, BERT and Qwen; CPU for LR-only methods)
