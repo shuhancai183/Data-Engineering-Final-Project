@@ -116,7 +116,7 @@ s = content("Talk", "QSB: an LTS-style bandit that finds needles in milliseconds
 [["50 k-means clusters", "Rows are grouped into 50 clusters once. Clusters more similar to the query start with a higher chance of being picked."],
  ["Seed from the query", "The first 10% of labels (50 of 500) go to the rows most similar to the query, at most 3 per cluster, so they are not all one kind."],
  ["Reward = positive", "Each positive found in a cluster raises its score, so the bandit returns to clusters that give positives."],
- ["LR in the loop", "After every 25 labels a logistic regression is retrained in milliseconds. In the chosen cluster it labels the rows most likely to be positive."],
+ ["LR in the loop", "The LLM labels each batch of 25 rows. A logistic regression is retrained on all labels in milliseconds; inside each chosen cluster it picks the rows most likely to be positive."],
  ["15% random rows", "4 of every 25 rows are picked at random from the whole table. They show the model ordinary rows and estimate how common positives are."]].forEach(([h, d], i) => {
   const x = 0.6 + i * 2.48;
   card(s, x, 1.45, 2.28, 2.8);
@@ -140,7 +140,7 @@ txt(s, [
   { text: "\"Genuine Shark Teeth Set, Perfect for Collectors\" …", options: { italic: true } },
 ], { x: 6.9, y: 4.95, w: 5.45, h: 1.15, fontSize: 14 });
 txt(s, "The first labels go to the rows closest to the query (QSB) or to the examples (QSB-Synth, used by our final method). The examples look like real ads, so they find positives sooner.", { x: 0.85, y: 6.2, w: 11.6, h: 0.55, fontSize: 13 });
-s.addNotes("[0:45] Our method, QSB, keeps LTS's cluster bandit and fixes what breaks on needles. One: fifty clusters, ranked by similarity to the query. Two: the first ten percent of labels go to rows closest to the query, the filter's condition, at most three per cluster. Three: the reward is simply a positive. Four: a logistic regression in the loop, retrained in milliseconds. Five: fifteen percent random rows. QSB-Synth instead starts from twenty example ads written by the LLM, which look like real ads, so it finds positives sooner; our final method uses it.");
+s.addNotes("[0:45] Our method, QSB, keeps LTS's cluster bandit and fixes what breaks on needles. One: fifty clusters, ranked by similarity to the query. Two: the first ten percent of labels go to rows closest to the query, at most three per cluster. Three: the reward is simply a positive. Four: the LLM labels each batch of twenty-five rows, and a logistic regression retrained in milliseconds picks the likeliest positives inside each chosen cluster. Five: fifteen percent random rows. QSB-Synth instead starts from twenty example ads written by the LLM, so it finds positives sooner; our final method uses it.");
 
 // ============================================================ 5 results (1:00)
 s = content("Talk", "Each QSB-Switch mode beats both papers on its own value");
