@@ -133,9 +133,9 @@ s = content("Talk", "QSB: an LTS-style bandit that finds needles in milliseconds
   txt(s, "Exit", { x: X.out, y: 1.42, w: W, h: 0.3, fontSize: 12, bold: true, color: HEX.dgrey });
   box(X.s1, R1, "1", "Make 50 clusters", "k-means, once. Clusters near the query start with higher scores.");
   box(X.s2, R1, "2", "Pick seeds", "The first 10% of labels: rows nearest the query, at most 3 per cluster.");
-  box(X.l3, R1, "3", "LLM labels rows", "Yes or no for each row (gold-label runs: human labels act as a perfect LLM).");
-  box(X.l4, R1, "4", "Reward, retrain", "Each yes is a win for its cluster, each no a loss. LR retrained on all labels in ms.");
-  box(X.l4, R2, "5", "Pick clusters", "For each of 21 slots, the cluster with the highest Thompson draw from its wins and losses.");
+  box(X.l3, R1, "3", "LLM labels rows", "Positive or negative for each row (gold-label runs: human labels act as a perfect LLM).");
+  box(X.l4, R1, "4", "Reward, retrain", "Each positive is a win for its cluster, each negative a loss. LR retrained on all labels in ms.");
+  box(X.l4, R2, "5", "Pick clusters", "For 21 slots: each cluster draws a random score from its wins and losses; top score wins.");
   box(X.l3, R2, "6", "Pick 25 rows", "The LR's likeliest positives in those clusters, plus 4 random rows (15%) from the whole table.");
   box(X.out, R1, "7", "Output", "Budget spent (500 or 2,000 labels): the last LR runs over the whole table.", HEX.sand);
   const m1 = R1 + H / 2, m2 = R2 + H / 2;
@@ -164,7 +164,7 @@ txt(s, [
   { text: "\"Genuine Shark Teeth Set, Perfect for Collectors\" …", options: { italic: true } },
 ], { x: 6.9, y: 5.43, w: 5.45, h: 1.0, fontSize: 13 });
 txt(s, "Step 2 seeds near the query (QSB) or near the examples (QSB-Synth, used by our final method). The examples look like real ads, so they find positives sooner.", { x: 0.85, y: 6.52, w: 11.6, h: 0.35, fontSize: 12.5 });
-s.addNotes("[0:45] QSB keeps LTS's cluster bandit and fixes what breaks on needles. Once, before labelling: fifty clusters, those near the query starting with higher scores, and seeds, the rows nearest the query, at most three per cluster. Then the loop. The LLM labels the rows. Each yes is a win for its cluster, each no a loss, and the logistic regression is retrained in milliseconds. A Thompson draw picks the clusters, the LR picks its likeliest positives there, plus four random rows. When the budget is spent, the last LR runs over the whole table. QSB-Synth seeds from LLM-written examples instead; our final method uses it.");
+s.addNotes("[0:45] QSB keeps LTS's cluster bandit and fixes what breaks on needles. Once, before labelling: fifty clusters, those near the query starting with higher scores, and seeds, the rows nearest the query. Then the loop. The LLM labels the rows. Each positive is a win for its cluster, each negative a loss, and the logistic regression is retrained in milliseconds. Thompson sampling: each cluster draws a random score from its record, and the highest wins; the LR picks its likeliest positives there, plus four random rows. When the budget is spent, the last LR runs over the table. QSB-Synth seeds from LLM-written examples instead; our final method uses it.");
 
 // ============================================================ 5 results (1:00)
 s = content("Talk", "Each QSB-Switch mode beats both papers on its own value");
