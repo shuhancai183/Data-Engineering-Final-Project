@@ -113,34 +113,58 @@ s.addNotes("[0:40] We used four datasets with human labels: Toxic Conversations 
 
 // ============================================================ 4 QSB (0:55)
 s = content("Talk", "QSB: an LTS-style bandit that finds needles in milliseconds");
-[["50 k-means clusters", "Rows are grouped into 50 clusters once. Clusters more similar to the query start with a higher chance of being picked."],
- ["Seed from the query", "The first 10% of labels (50 of 500) go to the rows most similar to the query, at most 3 per cluster, so they are not all one kind."],
- ["Reward = positive", "Each positive found in a cluster raises its score, so the bandit returns to clusters that give positives."],
- ["LR in the loop", "The LLM labels each batch of 25 rows. A logistic regression is retrained on all labels in milliseconds; inside each chosen cluster it picks the rows most likely to be positive."],
- ["15% random rows", "4 of every 25 rows are picked at random from the whole table. They show the model ordinary rows and estimate how common positives are."]].forEach(([h, d], i) => {
-  const x = 0.6 + i * 2.48;
-  card(s, x, 1.45, 2.28, 2.8);
-  s.addShape(pres.shapes.OVAL, { x: x + 0.2, y: 1.58, w: 0.45, h: 0.45, fill: { color: HEX.amber }, line: { color: HEX.amber } });
-  txt(s, String(i + 1), { x: x + 0.2, y: 1.58, w: 0.45, h: 0.45, fontSize: 16, bold: true, align: "center", valign: "middle" });
-  txt(s, h, { x: x + 0.2, y: 2.1, w: 1.95, h: 0.4, fontSize: 15, bold: true, color: HEX.teal });
-  txt(s, d, { x: x + 0.2, y: 2.52, w: 1.95, h: 1.68, fontSize: 12.5 });
-});
-card(s, 0.6, 4.42, 12.1, 2.38, HEX.sand);
-txt(s, "Where do the first labels go? Example: the shark task", { x: 0.85, y: 4.48, w: 11.6, h: 0.4, fontSize: 16, bold: true, color: HEX.teal });
-card(s, 0.85, 4.9, 5.75, 1.25, HEX.white);
+{
+  // flow: setup (1-2) -> loop (3 -> 4 -> 5 -> 6 -> 3) -> exit when the budget is spent
+  const W = 2.1, H = 1.3, R1 = 1.78, R2 = 3.4;
+  const X = { s1: 0.6, s2: 3.0, l3: 5.5, l4: 7.9, out: 10.6 };
+  const arrow = (x1, y1, x2, y2) => s.addShape(pres.shapes.LINE, { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1),
+    flipH: x2 < x1, flipV: y2 < y1, line: { color: HEX.dgrey, width: 1.75, endArrowType: "triangle" } });
+  const box = (x, y, n, h, d, fill) => {
+    card(s, x, y, W, H, fill || HEX.white);
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w: W, h: H, fill: { type: "none" }, line: { color: HEX.line, width: 1 }, rectRadius: 0.08 });
+    s.addShape(pres.shapes.OVAL, { x: x + 0.1, y: y + 0.1, w: 0.32, h: 0.32, fill: { color: HEX.amber }, line: { color: HEX.amber } });
+    txt(s, n, { x: x + 0.1, y: y + 0.1, w: 0.32, h: 0.32, fontSize: 12, bold: true, align: "center", valign: "middle" });
+    txt(s, h, { x: x + 0.5, y: y + 0.1, w: W - 0.58, h: 0.32, fontSize: 13, bold: true, color: HEX.teal, valign: "middle" });
+    txt(s, d, { x: x + 0.12, y: y + 0.48, w: W - 0.22, h: H - 0.52, fontSize: 11.5 });
+  };
+  txt(s, "Once, before labelling", { x: 0.6, y: 1.42, w: 4.5, h: 0.3, fontSize: 12, bold: true, color: HEX.dgrey });
+  card(s, X.l3 - 0.12, 1.38, 2 * W + 0.3 + 0.24, R2 + H + 0.12 - 1.38);
+  txt(s, "The loop: one batch of 25 rows per round", { x: X.l3, y: 1.42, w: 4.6, h: 0.3, fontSize: 12, bold: true, color: HEX.teal });
+  txt(s, "Exit", { x: X.out, y: 1.42, w: W, h: 0.3, fontSize: 12, bold: true, color: HEX.dgrey });
+  box(X.s1, R1, "1", "Make 50 clusters", "k-means, once. Clusters near the query start with higher scores.");
+  box(X.s2, R1, "2", "Pick seeds", "The first 10% of labels: rows nearest the query, at most 3 per cluster.");
+  box(X.l3, R1, "3", "LLM labels rows", "Yes or no for each row (gold-label runs: human labels act as a perfect LLM).");
+  box(X.l4, R1, "4", "Reward, retrain", "Each yes is a win for its cluster, each no a loss. LR retrained on all labels in ms.");
+  box(X.l4, R2, "5", "Pick clusters", "For each of 21 slots, the cluster with the highest Thompson draw from its wins and losses.");
+  box(X.l3, R2, "6", "Pick 25 rows", "The LR's likeliest positives in those clusters, plus 4 random rows (15%) from the whole table.");
+  box(X.out, R1, "7", "Output", "Budget spent (500 or 2,000 labels): the last LR runs over the whole table.", HEX.sand);
+  const m1 = R1 + H / 2, m2 = R2 + H / 2;
+  arrow(X.s1 + W, m1, X.s2, m1);
+  arrow(X.s2 + W, m1, X.l3, m1);
+  arrow(X.l3 + W, m1, X.l4, m1);
+  arrow(X.l4 + W, m1, X.out, m1);
+  txt(s, "budget spent", { x: X.l4 + W + 0.12, y: m1 - 0.45, w: 0.62, h: 0.4, fontSize: 9, color: HEX.dgrey, align: "center" });
+  arrow(X.l4 + W / 2, R1 + H, X.l4 + W / 2, R2);
+  txt(s, "budget left", { x: X.l4 + W / 2 + 0.1, y: R1 + H + 0.08, w: 1.0, h: 0.3, fontSize: 9, color: HEX.dgrey });
+  arrow(X.l4, m2, X.l3 + W, m2);
+  arrow(X.l3 + W / 2, R2, X.l3 + W / 2, R1 + H);
+}
+card(s, 0.6, 4.95, 12.1, 1.95, HEX.sand);
+txt(s, "Where do the first labels go? Example: the shark task", { x: 0.85, y: 5.0, w: 11.6, h: 0.35, fontSize: 15, bold: true, color: HEX.teal });
+card(s, 0.85, 5.38, 5.75, 1.08, HEX.white);
 txt(s, [
   { text: "QSB: the query (the filter's condition)", options: { bold: true, breakLine: true } },
     { text: "\"The ad sells a product made from a real shark, ray or chimaera … Exclude fossils, single teeth, replicas.\"", options: { italic: true } },
-], { x: 1.0, y: 4.95, w: 5.5, h: 1.15, fontSize: 14 });
-card(s, 6.75, 4.9, 5.7, 1.25, HEX.white);
+], { x: 1.0, y: 5.43, w: 5.5, h: 1.0, fontSize: 13 });
+card(s, 6.75, 5.38, 5.7, 1.08, HEX.white);
 txt(s, [
   { text: "QSB-Synth: 20 examples written by the LLM", options: { bold: true, breakLine: true } },
   { text: "\"Ray Skin Wallets - Durable and Stylish\"", options: { italic: true, breakLine: true } },
   { text: "\"Shark Jaw Decor for Your Living Room\"", options: { italic: true, breakLine: true } },
   { text: "\"Genuine Shark Teeth Set, Perfect for Collectors\" …", options: { italic: true } },
-], { x: 6.9, y: 4.95, w: 5.45, h: 1.15, fontSize: 14 });
-txt(s, "The first labels go to the rows closest to the query (QSB) or to the examples (QSB-Synth, used by our final method). The examples look like real ads, so they find positives sooner.", { x: 0.85, y: 6.2, w: 11.6, h: 0.55, fontSize: 13 });
-s.addNotes("[0:45] Our method, QSB, keeps LTS's cluster bandit and fixes what breaks on needles. One: fifty clusters, ranked by similarity to the query. Two: the first ten percent of labels go to rows closest to the query, at most three per cluster. Three: the reward is simply a positive. Four: the LLM labels each batch of twenty-five rows, and a logistic regression retrained in milliseconds picks the likeliest positives inside each chosen cluster. Five: fifteen percent random rows. QSB-Synth instead starts from twenty example ads written by the LLM, so it finds positives sooner; our final method uses it.");
+], { x: 6.9, y: 5.43, w: 5.45, h: 1.0, fontSize: 13 });
+txt(s, "Step 2 seeds near the query (QSB) or near the examples (QSB-Synth, used by our final method). The examples look like real ads, so they find positives sooner.", { x: 0.85, y: 6.52, w: 11.6, h: 0.35, fontSize: 12.5 });
+s.addNotes("[0:45] QSB keeps LTS's cluster bandit and fixes what breaks on needles. Once, before labelling: fifty clusters, those near the query starting with higher scores, and seeds, the rows nearest the query, at most three per cluster. Then the loop. The LLM labels the rows. Each yes is a win for its cluster, each no a loss, and the logistic regression is retrained in milliseconds. A Thompson draw picks the clusters, the LR picks its likeliest positives there, plus four random rows. When the budget is spent, the last LR runs over the whole table. QSB-Synth seeds from LLM-written examples instead; our final method uses it.");
 
 // ============================================================ 5 results (1:00)
 s = content("Talk", "Each QSB-Switch mode beats both papers on its own value");
