@@ -286,7 +286,7 @@ Full derivations: §5.8 of the [final paper](paper/Project6_paper.pdf).
 ## Repository layout
 
 ```text
-paper/          final paper (PDF) and talk slides (PDF); paper/source/ has the script of the earlier 7-minute slides
+paper/          final paper (PDF) and talk slides (PDF); paper/source/ has the sweep figure and the script that summarises the HPC results
 code/           everything that produced the numbers (see code/README.md)
   repro/          all methods, the experiment runner, summaries, rule selection, design-value sweep
   hpc/            NYU Burst Slurm jobs (A100 for embeddings, BERT and Qwen; CPU for LR-only methods)
