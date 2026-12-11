@@ -9,7 +9,7 @@
 | | |
 | --- | --- |
 | **Final paper (ACM format, 10 pages + references)** | [paper/Project6_paper.pdf](paper/Project6_paper.pdf) |
-| **Talk slides (14 slides)** | [paper/Project6_talk_slides.pdf](paper/Project6_talk_slides.pdf) |
+| **Talk slides (14 slides)** | [paper/Project6_talk_slides.pdf](paper/Project6_talk_slides.pdf) · [PPTX](paper/Project6_talk_slides.pptx) |
 | Code | [code/](code/) (how to run: [code/README.md](code/README.md)) |
 | Raw results | [results/](results/) (one CSV row per run) |
 
@@ -286,7 +286,7 @@ Full derivations: §5.8 of the [final paper](paper/Project6_paper.pdf).
 ## Repository layout
 
 ```text
-paper/          final paper (PDF) and talk slides (PDF); paper/source/ has the sweep figure and the script that summarises the HPC results
+paper/          final paper (PDF) and talk slides (PDF and PPTX); paper/source/ has the sweep figure and the script that summarises the HPC results
 code/           everything that produced the numbers (see code/README.md)
   repro/          all methods, the experiment runner, summaries, rule selection, design-value sweep
   hpc/            NYU Burst Slurm jobs (A100 for embeddings, BERT and Qwen; CPU for LR-only methods)
