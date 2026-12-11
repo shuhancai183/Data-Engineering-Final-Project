@@ -10,7 +10,6 @@
 | --- | --- |
 | **Final paper (ACM format, 10 pages + references)** | [paper/Project6_paper.pdf](paper/Project6_paper.pdf) |
 | **Talk slides (14 slides)** | [paper/Project6_talk_slides.pdf](paper/Project6_talk_slides.pdf) |
-| Earlier 7-minute slides (9 slides + 8 backup) | [paper/Project6_slides_7min.pptx](paper/Project6_slides_7min.pptx) |
 | Code | [code/](code/) (how to run: [code/README.md](code/README.md)) |
 | Raw results | [results/](results/) (one CSV row per run) |
 
@@ -287,7 +286,7 @@ Full derivations: §5.8 of the [final paper](paper/Project6_paper.pdf).
 ## Repository layout
 
 ```text
-paper/          final paper (PDF), talk slides (PDF) and earlier 7-minute slides (PPTX); paper/source/ has the 7-minute slide script
+paper/          final paper (PDF) and talk slides (PDF); paper/source/ has the script of the earlier 7-minute slides
 code/           everything that produced the numbers (see code/README.md)
   repro/          all methods, the experiment runner, summaries, rule selection, design-value sweep
   hpc/            NYU Burst Slurm jobs (A100 for embeddings, BERT and Qwen; CPU for LR-only methods)
