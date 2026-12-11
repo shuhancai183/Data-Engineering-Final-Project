@@ -9,7 +9,7 @@
 | | |
 | --- | --- |
 | **Final paper (ACM format, 10 pages + references)** | [paper/Project6_paper.pdf](paper/Project6_paper.pdf) |
-| **Talk slides (12 slides)** | [paper/Project6_talk_slides.pdf](paper/Project6_talk_slides.pdf) |
+| **Talk slides (13 slides)** | [paper/Project6_talk_slides.pdf](paper/Project6_talk_slides.pdf) |
 | Earlier 7-minute slides (9 slides + 8 backup) | [paper/Project6_slides_7min.pptx](paper/Project6_slides_7min.pptx) |
 | Code | [code/](code/) (how to run: [code/README.md](code/README.md)) |
 | Raw results | [results/](results/) (one CSV row per run) |
