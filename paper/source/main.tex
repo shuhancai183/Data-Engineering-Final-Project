@@ -1,0 +1,647 @@
+%% Project 6 report in the ACM sigconf format (acmart class, as in this template).
+%% "nonacm" drops the ACM copyright block, the ACM reference format and the
+%% conference header, which a course report does not have.
+\documentclass[sigconf,nonacm]{acmart}
+
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+% Let lines with long names stretch a little instead of running into the margin.
+\setlength{\emergencystretch}{3em}
+% Do not stretch vertical space to fill columns (avoids large gaps above lists).
+\raggedbottom
+
+\AtBeginDocument{%
+  \providecommand\BibTeX{{%
+    Bib\TeX}}}
+
+\begin{document}
+
+\title{Finding Rare Positives at Query-Engine Speed: QSB and QSB-Switch}
+\subtitle{NYU Data Engineering, Group 7 --- Project 6 (Direction B): proxy models for needle-in-a-haystack semantic filters\\GitHub: \url{https://github.com/shuhancai183/Data-Engineering-Final-Project}}
+
+\author{Shuhan Cai}
+\email{sc12227@nyu.edu}
+\affiliation{%
+  \institution{New York University}
+  \city{New York}
+  \state{NY}
+  \country{USA}}
+
+\author{Heyao Tang}
+\email{ht3015@nyu.edu}
+\affiliation{%
+  \institution{New York University}
+  \city{New York}
+  \state{NY}
+  \country{USA}}
+
+\author{Raffael Davila}
+\email{rd3850@nyu.edu}
+\affiliation{%
+  \institution{New York University}
+  \city{New York}
+  \state{NY}
+  \country{USA}}
+
+\renewcommand{\shortauthors}{Cai, Tang and Davila}
+
+\begin{abstract}
+A semantic filter such as \texttt{AI.IF} costs one LLM call per row. The standard shortcut is a proxy: an LLM labels a small sample, and a cheap classifier trained on it filters the rest of the table. The shortcut breaks when positives are needles, because a random sample then holds almost none of them. We ask whether a sampler can beat both Chung et al.\ (SIGMOD 2026, random sampling) and LTS (SIGMOD 2025, a cluster bandit with BERT) on positives found per LLM call, distinct kinds of positives found, and the proxy's F1, while keeping query-engine speed. We re-implemented Chung et al., LTS, AnchorAL and SEALS and compared them with our Query-Seeded Bandit (QSB) on four datasets, nine positive rates (0.3--7.9\%), budgets of 500 to 5,000 labels and five seeds, once with gold labels and once with Qwen2.5-14B labelling every row on NYU's A100 cluster. With gold labels QSB beats both papers on all three values in 14 of 18 settings, finds 9.2$\times$ more true positives per call than Chung et al.\ and 3.8$\times$ more than LTS, and runs 3.3$\times$ faster than LTS (GPU used). No method tops all three values: two bounds and a fit on 885 runs show that narrowing the sample to find more positives costs kinds and F1. Our final method, QSB-Switch, therefore has three modes, uses only LLM labels and puts F1 first. Within the handout's 0.1--5\% range its F1 mode beats both papers on all three values in 14 of 14 settings with gold labels and 13 of 14 with Qwen labels, and over all settings its Qwen-label F1 (0.396) ties SEALS (0.395) for the best of all methods. A BERT final proxy would raise gold-label F1 to 0.464, but it needs 600 expert-labelled rows and copies Qwen's false alarms (0.374).
+\end{abstract}
+
+\keywords{semantic operators, LLM labelling, proxy models, rare positives, active search, Thompson sampling}
+
+\maketitle
+
+%% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Query engines now expose LLM-powered semantic operators. A filter such as
+\begin{center}
+\texttt{WHERE AI.IF('the ad sells a real shark product', title)}
+\end{center}
+asks an LLM about every row. On the 160K-row Jigsaw tables used in this project, one such query reads about 45 million prompt tokens, and it would take about 22 hours if the calls were made one at a time at the 0.5\,s median latency we measured for a commercial LLM.
+
+The standard shortcut is a \emph{proxy model}: the LLM labels a small sample, a cheap classifier is trained on those labels, and the classifier filters the rest of the table. Chung et al.~\cite{chung2026} built this into BigQuery and AlloyDB: a random sample of 200--1,000 rows, a logistic-regression (LR) proxy on embeddings, and a 100$\times$ reduction in cost and latency. Their benchmarks are mildly imbalanced (at most about 12:1). On rare-positive data they call training ``near impossible'' and fall back to the LLM.
+
+This project studies exactly that case: \emph{needle} predicates, where positives are at most a few percent of the rows. A random sample of 500 rows then holds almost no positives (0--5 at 0.5\% prevalence in our runs), and the proxy cannot learn the class. LTS~\cite{barbosa2025}, built to find wildlife-trafficking ads, takes the opposite route: a Thompson-sampling bandit over topic clusters, with a BERT classifier fine-tuned in every round and rewarded when its F1 on an expert validation set improves. It finds rare positives but needs 0.77--4.81 hours per task, and, as we show, its reward rarely fires when the first sample contains no positives. Neither method is both fast and good at finding needles.
+
+We propose the \emph{Query-Seeded Bandit} (QSB). It keeps LTS's cluster bandit but changes the parts that break at low prevalence: it seeds the first batch from the query, rewards every positive it finds, keeps a millisecond LR proxy in its loop, and reserves a share of every batch for random rows. We then show that no sampler tops positives per call, coverage of distinct kinds of positives and proxy F1 at once, and build QSB-Switch, a three-mode method that puts F1 first. Our contributions are:
+\begin{itemize}
+\item A same-data reproduction of Chung et al., LTS, AnchorAL~\cite{anchoral} and SEALS~\cite{seals} on four datasets and nine positive rates, with gold labels and with Qwen2.5-14B~\cite{qwen25} as a real labeler: 4,320 runs of 12 methods, plus 360 runs of a BERT variant of QSB-Switch.
+\item QSB, which beats both papers on all three values in 14 of 18 settings with gold labels and 12 of 18 with Qwen labels, finds 9.2$\times$ more true positives per LLM call than Chung et al.\ and 3.8$\times$ more than LTS, and runs 3.3$\times$ faster than LTS (GPU used).
+\item Two bounds and a fit on 885 runs that explain why positives per call, kinds and F1 cannot all be maximised at once.
+\item QSB-Switch, three modes that use only LLM labels. Within the handout's range its F1 mode beats both papers on all three values in 14 of 14 settings with gold labels and 13 of 14 with Qwen labels, and its F1 is within 0.02 of the best LLM-label-only method at every budget from 500 to 5,000 labels.
+\end{itemize}
+
+%% =====================================================================
+\section{Problem Formulation}
+\label{sec:problem}
+
+\subsection{Semantic filters under a labelling budget}
+A table has $N$ rows. Each row $x_i$ has a text field and an embedding $e_i\in\mathbb{R}^{384}$ (MiniLM-L6~\cite{minilm,sbert}, computed once per table). A predicate $p$ is a natural-language condition with an embedding $q$. An LLM labeler answers $\ell(x_i)\in\{0,1\}$ at the cost of one call, about 270 tokens, per row; the gold label $y_i\in\{0,1\}$ is what a human expert would answer. The prevalence $\pi=\frac{1}{N}\sum_i y_i$ is at most a few percent.
+
+A \emph{sampler} chooses, in batches of 25, which rows to send to the labeler until it has spent a budget of $B$ calls. A \emph{proxy} $f$ is trained on the $B$ labelled rows and then decides $p$ for every row of the table. LLM calls dominate the cost: training an LR proxy takes milliseconds, and applying it to a whole table about 10\,ms. The design question is therefore which $B$ rows to buy.
+
+\subsection{Three values to optimise}
+\label{sec:values}
+\begin{description}
+\item[Positives per call.] The number of true positives among the rows bought, divided by $B$. It is counted with gold labels, so an LLM's false alarms cannot inflate it; we also report the rate the LLM said. It matters when the found positives are themselves the product, for example a review queue.
+\item[Kinds.] The pool's gold positives are clustered with k-means on their embeddings into $k=\min(20,\max(2,\lfloor|P|/5\rfloor))$ groups, where $|P|$ is the number of pool positives; $k=20$ in every setting except Shark at 0.5\%, where $|P|=52$ gives $k=10$. Kinds is the share of these groups that the labelled rows hit. A proxy cannot recognise a kind of positive it never saw.
+\item[F1.] The positive-class F1 of the final proxy on a fixed test set that no sampler may label. It is what a deployed proxy is judged on.
+\end{description}
+We also record the proxy's average precision (AP), the wall-clock time of every stage and the exact LLM tokens of every run.
+
+\subsection{Research question and hypotheses}
+\textbf{Question (Direction B).} With a fixed budget of LLM labels, is there a sampler that beats both papers on positives per call, kinds and gold F1 while keeping query-engine speed?
+
+Before any experiment we wrote down three hypotheses for positive rates of at most a few percent. \textbf{(H1)} A cluster bandit that starts from the query and rewards every positive it finds buys clearly more positives per call than random sampling. \textbf{(H2)} It covers more kinds of positives, and its proxy has a higher gold F1. \textbf{(H3)} Each select-and-retrain round takes less than one second.
+
+\subsection{Datasets, settings and label sources}
+\label{sec:data}
+Table~\ref{tab:data} lists the four datasets. Toxic Conversations is Chung et al.'s benchmark (from MTEB~\cite{mteb}); Jigsaw threat and Jigsaw severe~\cite{jigsaw} are naturally rare; LTS's Shark ads are a nuanced predicate with explicit exclusions. Toxic and Shark at their natural rates (7.9\% and 5.5\%) lie above the handout's range; we keep them to check our reproduction of the two papers and as controls where positives are common. Lower rates are made by dropping a random, subtype-stratified subset of the positives; on Shark only pool rows are dropped.
+
+\begin{table*}[t]
+\caption{Datasets and the positive rates run. Pool positives, in parentheses, exclude the test set and LTS's validation set.}
+\label{tab:data}
+\footnotesize
+\begin{tabular}{@{}llp{6.2cm}ll@{}}
+\toprule
+Dataset & Rows & Positive = & Natural rate & Lower rates\\
+\midrule
+Toxic Conversations (MTEB) & 99,583 & human toxicity label & 7.9\% (5,433) & 1\% (548), 0.5\% (243)\\
+Jigsaw threat & 159,571 & threat & 0.30\% (252) & --\\
+Jigsaw severe & 159,571 & threat, identity hate or severe toxic & 1.9\% (1,991) & 0.5\% (451)\\
+LTS Shark (eBay titles) & 14,990 & real shark, ray or chimaera product; fossils, single teeth and replicas excluded & 5.5\% (700) & 1\% (104), 0.5\% (52)\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Test set.} A stratified 30\% holdout of each table that no sampler may label. On Shark it is the 499 expert-labelled ads, 102 of which (20\%) are positive at every Shark rate; Shark's F1 values are therefore higher than, and not comparable with, those of the other datasets.
+
+\textbf{Budgets and seeds.} The headline budgets are 500 and 2,000 labels, the papers' own operating points (LTS runs 10 rounds of 50 or 200 rows; Chung et al.\ label 200--1,000 rows). A budget curve adds 1,000 and 5,000 labels. Nine settings, two budgets and five seeds give 90 paired runs per method and label source at the headline budgets, and 90 more for the budget curve.
+
+\textbf{Two label sources.} \emph{Gold}: human labels, standing in for a perfect LLM. On Shark only the 499 test ads carry expert labels; its 14,491 pool ads carry the \texttt{label} column that LTS ships in \path{shark_trophy.csv}, which LTS's own code reads as its labelling source. Shark's positives per call and kinds are counted against those shipped labels, its F1 against the experts. \emph{Qwen}: Qwen2.5-14B-Instruct answered every row once (vLLM~\cite{vllm} 0.8.5, bf16, temperature 0, few-shot yes/no prompts, texts cut at 2,000 characters). Every method buys from the same answers.
+
+\textbf{Range.} The rarest rate is the natural 0.30\% of Jigsaw threat, whereas the project handout asks about 0.1--5\%. An early laptop run at 0.1\% on Toxic gave F1 0 for every method, because the embedding cannot separate toxicity at that rate (Section~\ref{sec:discussion}).
+
+%% =====================================================================
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Proxies and semantic operators.} Chung et al.~\cite{chung2026} put LLM-labelled proxies into BigQuery and AlloyDB, building on the proxy idea of UQE~\cite{uqe}. LOTUS~\cite{lotus} adds model cascades with accuracy guarantees, Abacus~\cite{abacus} optimises the cost of semantic-operator plans, BARGAIN~\cite{bargain} processes data with LLMs under guarantees, and FrugalGPT~\cite{frugalgpt} cascades LLMs of different cost. The older database line used cheap proxies for expensive models over video and other unstructured data: NoScope~\cite{noscope}, probabilistic predicates~\cite{probpred}, SUPG's approximate selection with guarantees~\cite{supg}, and TASTI's embedding clusters shared across queries~\cite{tasti}. All of these take a labelled sample as given; this project studies how to draw that sample when positives are rare.
+
+\textbf{Finding rare positives.} Attenberg and Provost~\cite{attenberg2010} argue for search rather than active learning under extreme class imbalance, which is QSB's choice: it rewards finding a positive, not reducing uncertainty. SEALS~\cite{seals} restricts the candidate pool to the nearest neighbours of labelled rows, the idea behind QSB's neighbour bonus; AnchorAL~\cite{anchoral} does the same with class anchors and uncertainty sampling, the classic active-learning criterion surveyed by Settles~\cite{settles2009}. Both are baselines here. LTS~\cite{barbosa2025} and QSB both choose clusters with Thompson sampling~\cite{thompson1933}, whose empirical behaviour Chapelle and Li~\cite{chapelle2011} studied.
+
+\textbf{Evaluation with few labels, and LLMs as labelers.} Active testing~\cite{kossen2021} estimates model quality from few, well-chosen labels, the problem behind Chung et al.'s fallback rule. LLM labels can beat crowd workers~\cite{gilardi2023}, yet LTS shows that their quality depends strongly on the LLM; Qwen's over-calling of toxicity (Section~\ref{sec:res-llm}) is a case in point. Class weighting, used by every LR proxy here, is the standard remedy for imbalance~\cite{he2009}. Our analysis of why the three values pull apart uses the importance-weighting bounds of Cortes et al.~\cite{cortes2010} and Kish's effective sample size~\cite{kish1965}.
+
+%% =====================================================================
+\section{Methods, Architecture and Design}
+\label{sec:methods}
+
+\subsection{Benchmark architecture}
+\label{sec:arch}
+All methods run in one harness (Figure~\ref{fig:pipeline}). Each table is embedded once with MiniLM-L6. A sampler then repeatedly selects a batch of 25 rows; the labeler answers from the gold labels or from a cache in which Qwen labelled every row once; the sampler updates its state and, if it uses one, refits its LR proxy (scikit-learn, balanced class weights, threshold 0.5). When the budget is spent, the final proxy (LR or BERT) is trained on all bought labels, applied to the table and scored on the fixed test set. All LR proxies are identical, so the differences between AnchorAL, SEALS and QSB come from the rows they choose, not from the classifier.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, minimum height=8mm, text width=17mm, inner sep=2pt},
+  arr/.style={-{Stealth[length=1.6mm]}, semithick},
+  lab/.style={font=\tiny, align=center}]
+\node[box] (tab) {Table + predicate\\(texts, query)};
+\node[box, right=11mm of tab] (emb) {Embed once\\(MiniLM-L6)};
+\node[box, right=11mm of emb] (smp) {Sampler\\(batch of 25)};
+\node[box, below=11mm of smp] (llm) {LLM labeler\\(gold or Qwen)};
+\node[box, below=11mm of emb] (prx) {LR proxy,\\refit per batch};
+\node[box, below=11mm of tab] (fin) {Final proxy\\(LR or BERT)\\over the table};
+\draw[arr] (tab) -- (emb);
+\draw[arr] (emb) -- (smp);
+\draw[arr] (smp) -- node[lab, right] {rows} (llm);
+\draw[arr] (llm) -- node[lab, above] {labels} (prx);
+\draw[arr] (prx) -- node[lab, above, sloped] {scores} (smp);
+\draw[arr] (prx) -- node[lab, above] {budget\\spent} (fin);
+\end{tikzpicture}
+\caption{The benchmark harness shared by all methods. The final proxy is scored on a fixed test set that no sampler may label.}
+\Description{Flow diagram: the table is embedded once; a sampler sends batches of rows to the LLM labeler; the labels refit an LR proxy whose scores guide the sampler; when the budget is spent, a final proxy runs over the table.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Reproduced baselines}
+\label{sec:baselines}
+\textbf{Chung et al.~\cite{chung2026} (faithful).} A random sample of the whole budget and an LR proxy with balanced class weights and threshold 0.5. The paper falls back to the LLM when the proxy's accuracy on its own LLM-labelled training sample is more than 0.1 below the LLM's; we evaluate and report this rule.
+
+\textbf{LTS~\cite{barbosa2025} (faithful to the released code).} LDA topics~\cite{lda} (5 for Shark, 10 otherwise); Thompson sampling with a Beta(0.5,\,0.5) prior and decay 0.99; one cluster per iteration; 10 iterations of 50 or 200 rows. In the first iteration rows are drawn at random inside the chosen cluster; afterwards up to half are rows the current model predicts positive, and a cluster without predicted positives is redrawn. The classifier is bert-base-uncased~\cite{bert}, fine-tuned further in every iteration (learning rate $2\times10^{-5}$, batch 32, up to 20 epochs, early stopping with patience 5, class weights [0.2,\,0.8] when negatives outnumber positives at least 2:1, maximum length 512). The reward is 1 when the new model's weighted F1 on the expert validation set beats the best so far (starting at 0.5); otherwise the model reverts. As in its paper, LTS gets this validation set for free: 500 pool rows with up to 100 positives (at most a quarter of the positives), not counted in its budget and removed from every method's pool.
+
+\textbf{AnchorAL~\cite{anchoral}, LR proxy.} Algorithm~1 of the paper with its defaults: up to 10 labelled rows per class, chosen by k-means++ on their embeddings, act as anchors; the 50 nearest unlabelled rows of each anchor (cosine) form a subpool, merged by average similarity and cut to the 1,000 most similar; each batch takes the 25 subpool rows with the highest predictive entropy, and the proxy is retrained on all labels. The paper starts from labelled rows of both classes, which a new query does not have, so we run two starts: an \emph{oracle} start (the paper's setup: 5 known positives and 95 known negatives, all charged to the budget) and a fair \emph{query} start (QSB's query seeds, with the query embedding as the only positive anchor until a positive is labelled).
+
+\textbf{SEALS~\cite{seals}, LR proxy.} The most-likely-positive variant. A new query has no labelled positives, so the first 10\% of the budget labels the rows nearest the query, as in QSB. After that every labelled row adds its 100 nearest neighbours to the candidate pool, and each batch of 25 takes the candidates with the highest LR probability. There are no random or exploration slots.
+
+\textbf{LLM-written assets.} The handout also asks whether an LLM can find positives directly. Qwen2.5-14B (temperature 0.7, top-$p$ 0.95, seed 0) read each task's labelling definition and wrote up to 40 keywords and 20 synthetic positive examples in one 8-minute A100 run (Toxic 40 keywords, threat 27, severe 40, Shark 28). \emph{Keyword rules} sample uniformly among the rows that contain a keyword (whole word, case-insensitive), then at random once those run out. The synthetic examples are used by QSB-Synth (Section~\ref{sec:variants}).
+
+\subsection{QSB: the Query-Seeded Bandit}
+\label{sec:qsb}
+QSB keeps LTS's cluster bandit and changes what breaks at low prevalence (Algorithm~\ref{alg:qsb}):
+\begin{enumerate}
+\item \textbf{50 k-means clusters with a query prior.} With $s_c$ the similarity of cluster $c$'s centroid to the query, min--max normalised over clusters, the prior is $\mathrm{Beta}(1+5s_c,\,1+5(1-s_c))$.
+\item \textbf{Seeds from the query.} 10\% of the budget labels the rows nearest the query embedding, at most 3 per cluster, so positives appear in the first batch. The cap limits seeding to 150 rows, so at 2,000 labels the seeds are 7.5\% of the budget.
+\item \textbf{Reward = ``this label was positive''.} Every labelled row adds $y$ to its cluster's successes and $1-y$ to its failures. Unlike an F1 gain on a positive-poor validation set, this reward cannot stay at zero once positives exist.
+\item \textbf{A Thompson draw per slot and an LR ranking.} Every bandit slot of a batch draws its own cluster. Inside a cluster, rows are ranked by the LR probability (query similarity before the first fit) plus a bonus of 0.5 if the row is among the 50 nearest neighbours of a known positive. The LR proxy is refitted after every batch, in milliseconds.
+\item \textbf{Random rows.} 15\% of every batch (4 of 25 rows) is uniformly random. This keeps the training sample representative and finds kinds the query misses.
+\end{enumerate}
+These values were fixed in the design before any experiment and tested afterwards with a sweep of 47 alternatives (Section~\ref{sec:res-sweep}).
+
+\begin{algorithm}[t]
+\caption{QSB with an LR proxy}
+\label{alg:qsb}
+\small
+\begin{algorithmic}[1]
+\Require embeddings $E$, query embedding $q$, budget $B$
+\State cluster $E$ into 50 k-means clusters; set each cluster's Beta prior from its centroid's similarity to $q$
+\State $L\gets$ up to $0.1B$ rows nearest $q$, at most 3 per cluster; label them
+\While{$|L|<B$}
+  \State fit the LR proxy on $L$; mark the 50 nearest neighbours of every positive in $L$
+  \For{each of the 21 bandit slots of a batch of 25}
+    \State draw $\theta_c\sim\mathrm{Beta}(\alpha_c,\beta_c)$ for every cluster; $c^\ast\gets\arg\max_c\theta_c$
+    \State take the unlabelled row of $c^\ast$ with the highest LR probability ${}+0.5\cdot[\text{marked}]$
+  \EndFor
+  \State fill the other 4 slots with uniformly random unlabelled rows
+  \State label the batch; for each row in cluster $c$: $\alpha_c\mathrel{+}=y$, $\beta_c\mathrel{+}=1-y$
+  \State add the batch to $L$
+\EndWhile
+\State \Return a proxy trained on $L$ (LR; BERT in the BERT variants)
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{QSB variants}
+\label{sec:variants}
+\textbf{QSB+BERT.} QSB's labelled rows, then one bert-base fine-tune with LTS's recipe and the same expert validation set for early stopping. It tests whether a strong final classifier helps while BERT stays out of the sampling loop.
+
+\textbf{QSB-Auto.} QSB plus one prevalence check, so that it does not over-exploit when positives are not rare. QSB's random rows give an unbiased estimate of the positive rate among the unlabelled rows. Once at least 20 random rows are labelled, a lower bound on the pool's original rate is (positives already labelled ${}+{}$ the 95\% Jeffreys lower bound~\cite{brown2001} of that rate $\times$ rows left) / pool size. When the bound exceeds $\tau$, the predicate is not a needle, and the random share rises to $r_{\mathrm{hi}}$ for the rest of the budget. QSB-Auto (LR) keeps the LR proxy; QSB-Auto (hybrid) trains the BERT proxy only when the switch fired, so needle queries stay on the fast path. $\tau=0.02$ and $r_{\mathrm{hi}}=0.7$ were chosen only on a 20 Newsgroups dev task (seeds 100--102; 26\%, 5\%, 1\% and 0.5\% positives; dev F1 0.533 against QSB's 0.510).
+\textbf{QSB-Synth.} Plain QSB whose seed rows are the rows nearest any of Qwen's 20 synthetic positives (at most 3 per cluster), in place of the rows nearest the query. The synthetic texts only choose which rows are labelled first; they are never training rows.
+
+\textbf{QSB-Anchor.} Plain QSB until it has a positive and a fitted proxy. From then on, QSB fills 70\% of each batch, and 30\% goes to the most uncertain rows (highest LR entropy) near k-means++ anchors drawn from the positives found so far, using AnchorAL's subpool (50 neighbours per anchor, at most 1,000 rows). The share (10, 20, 30 or 50\%) and the anchor classes (positives only, or both) were chosen on 20 Newsgroups only (seeds 100--102) by a rule fixed in advance: the best mean F1 among configurations that keep at least 90\% of QSB's positives per call and kinds within 0.01 of QSB's. On that dev task it kept 99\% of QSB's positives per call and raised F1 from 0.510 to 0.539.
+
+\textbf{QSB-Pool.} An attempt at a single sampler for every value: greedy exploitation of all rows ranked by LR probability plus the neighbour bonus (at most 25 rows per cluster per batch), 5\% random rows and 1,000 pseudo-negatives at weight 0.2, tuned on 20 Newsgroups. We report it as a negative result.
+
+\subsection{QSB-Switch: one method, three modes}
+\label{sec:switch}
+No single sampler tops all three values (Section~\ref{sec:res-tradeoff}), so the final method has three modes (Table~\ref{tab:modes}). The user's need picks the mode. F1 is the default because it is the value a deployed proxy is judged on.
+
+\begin{table}[t]
+\caption{QSB-Switch's three modes.}
+\label{tab:modes}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{1.45cm}p{2.1cm}p{4.3cm}@{}}
+\toprule
+Mode & When to use it & Engine\\
+\midrule
+F1 (default) & a proxy to run over the table & QSB-Synth: QSB seeded from the LLM's synthetic positives, 15\% random rows, LR proxy\\
+Positives per call & a review queue where found matches matter most & SEALS: greedy exploitation of the neighbours of labelled rows\\
+Kinds & exploring a new predicate where variety matters & QSB-Synth with an LR proxy and 5\% random rows instead of 15\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Only LLM labels.} Direction B fixes a budget of LLM labels, and human labels serve only to measure quality, so no mode uses human labels. The F1 mode's engine, QSB-Synth with LR, was the best needle-regime engine on \emph{seed 0 only} (both label sources, budgets 500 and 2,000); seeds 1--4 and the 1,000 and 5,000 budgets were never used for choosing. The kinds mode's 5\% random share was chosen on seed 0 for kinds in the design-value sweep (Section~\ref{sec:res-sweep}). An earlier F1 mode added a BERT final proxy when QSB-Auto's switch fired or $B\ge2{,}000$, gated by a labeler audit on 100 expert rows, with LTS's 500-row expert validation set for early stopping; it ran 360 times on the A100s (9 settings $\times$ 4 budgets $\times$ 5 seeds $\times$ 2 label sources). Because it needs 600 human labels per query, we removed it after these runs and report it only as a variant, marked $^\dagger$ like every method that uses human labels inside the method (Section~\ref{sec:res-switch}).
+
+\subsection{Implementation and evaluation protocol}
+\label{sec:protocol}
+\textbf{Hardware and software.} All runs used NYU's Burst cluster: A100 40\,GB GPUs for embeddings, BERT and the labeler, and CPU nodes for the methods that use only an LR proxy (AnchorAL, SEALS, the keyword and synthetic-seed baselines, QSB-Anchor), with vLLM 0.8.5, transformers 4.51.3 and torch 2.6.
+
+\textbf{Deviations from the papers}, all applied equally or in the baselines' favour. Qwen2.5-14B replaces Gemini 2.5 Flash (Chung et al.; closed to new API keys) and GPT-4 (LTS). MiniLM-L6 replaces Gecko (Chung et al.) and MPNet (AnchorAL) for every embedding method. AnchorAL and SEALS use the benchmark's LR proxy instead of their papers' BERT or ResNet models, so the comparison is between samplers. LDA uses scikit-learn with one online pass, like gensim's defaults. BERT uses dynamic padding and fp16, which favours LTS on speed. A free-tier key for Gemini 3.5 Flash-Lite allowed 476 real calls (119 rows per task), which we used to calibrate the prompts and to measure tokens and latency.
+
+\textbf{Reproduction check.} Both papers report a headline number on a dataset we share. On Toxic Conversations (7.9\% positives) Chung et al.\ report an LLM macro F1 of 0.648 and a proxy macro F1 of 0.653 (proxy/LLM 1.006); here Qwen reaches 0.630 against human labels, and Chung et al.'s proxy on Qwen labels reaches 0.552 with 500 labels and 0.546 with 2,000 (proxy/LLM 0.87). On Shark at 2,000 labels LTS reports F1 0.87 against the expert labels; our faithful LTS reaches 0.79 with gold labels (5 seeds). The labeler side reproduces (within 0.02 of the paper's Gemini); both proxies come out lower than published, most likely because MiniLM-L6 (384 dimensions) replaces Gecko (768) and Qwen and gold labels replace GPT-4 and the paper's exact expert sets. Every method uses the same embeddings, labels and splits, so these gaps shift absolute numbers, not the comparison.
+
+\textbf{Statistics.} All comparisons are paired over (setting, seed) runs and tested with two-sided sign tests; at the headline budgets each label source gives 90 pairs. ``Above both papers'' counts the settings in which a method's mean beats both Chung et al.\ and LTS on all three values at once.
+
+\textbf{Compute.} About 60 A100-hours in all (18 for the headline runs, 28 for the budget curve, 1.3 for Qwen's labels of all 434K rows, 8 minutes for the LLM-written assets and 12.5 for QSB-Switch's BERT variant), and 4.6 CPU-hours for the design-value sweep.
+
+%% =====================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{QSB against the papers (gold labels)}
+\label{sec:res-gold}
+
+\begin{table}[t]
+\caption{Gold labels: mean of 90 runs (9 settings, budgets 500 and 2,000, 5 seeds). ``Above'' is the number of settings (of 18) in which the method beats both papers on all three values at once. $^\dagger$Uses human-labelled rows inside the method. Bold: best without $^\dagger$.}
+\label{tab:gold}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Method & Pos./call & Kinds & F1 & AP & Above\\
+\midrule
+Chung (random + LR) & 0.021 & 0.447 & 0.308 & 0.360 & --\\
+LTS (bandit + BERT)$^\dagger$ & 0.051 & 0.490 & 0.252 & 0.290 & --\\
+Keyword rules (Qwen) & 0.036 & 0.467 & 0.211 & 0.271 & 7\\
+AnchorAL, query start & 0.098 & 0.652 & 0.404 & 0.427 & 14\\
+AnchorAL, oracle start$^\dagger$ & 0.104 & 0.726 & 0.441 & 0.453 & 14\\
+SEALS & \textbf{0.237} & 0.744 & 0.381 & 0.432 & 12\\
+\midrule
+QSB & 0.192 & 0.752 & 0.417 & 0.456 & 14\\
+QSB+BERT$^\dagger$ & 0.192 & 0.752 & 0.442 & 0.465 & 13\\
+QSB-Auto (LR) & 0.153 & 0.744 & 0.425 & 0.455 & 14\\
+QSB-Auto (hybrid)$^\dagger$ & 0.153 & 0.744 & 0.447 & 0.473 & 15\\
+QSB-Anchor & 0.177 & 0.755 & \textbf{0.427} & \textbf{0.462} & 14\\
+QSB-Synth (= F1 mode) & 0.212 & \textbf{0.778} & 0.417 & 0.460 & \textbf{15}\\
+F1 mode + BERT$^\dagger$ & 0.212 & 0.778 & 0.464 & 0.492 & 15\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:gold} gives the means over the 90 headline runs. QSB beats both papers on all three values at once in 14 of 18 settings, including every setting with at most 1.9\% positives. The four exceptions are Toxic and Shark at their natural rates (7.9\% and 5.5\%), where positives are common (Section~\ref{sec:res-common}). In the 14 needle settings QSB finds 2.1--28$\times$ (median 4.3$\times$) more true positives per call than the better of the two papers. Paired over the 90 runs, it beats LTS on positives per call 88--2 ($p=7\times10^{-24}$), kinds 70--12 ($p=4\times10^{-11}$) and F1 71--14 ($p=2\times10^{-10}$), and Chung et al.\ 88--1 ($p=3\times10^{-25}$), 72--9 ($p=3\times10^{-13}$) and 66--21 ($p=1\times10^{-6}$). On average it covers 0.26--0.30 more of the kinds and raises gold F1 by 0.11--0.17. QSB+BERT beats LTS on F1 74--7 and Chung et al.\ 73--12. H1 and H2 thus hold in the needle regime. H3 holds as well: QSB's sampling loop takes 10.6\,s over about 45 rounds, roughly 0.2\,s per round (Section~\ref{sec:res-speed}).
+
+\subsection{Why the papers fail on needles}
+\label{sec:res-fail}
+\textbf{Chung et al.} buy 0--5 positives with 500 random labels at 0.5\% prevalence; three of these 15 runs find none. Yet the fallback rule keeps the proxy in 92\% of runs, because 97\% accuracy on a 99\%-negative sample is easy. The kept proxies average F1 0.31.
+
+\textbf{LTS} starts with no positives. With a mostly negative validation set, the first BERT model already scores a high weighted F1, so later models rarely beat it: on average 3.1 of 10 iterations are rewarded, and 43\% of runs get at most one reward. The bandit then samples almost blindly.
+
+\subsection{With a real LLM labeler}
+\label{sec:res-llm}
+
+\begin{table}[t]
+\caption{Qwen2.5-14B as a labeler, against human labels (Shark: the 499 expert ads).}
+\label{tab:labeler}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Task & Rows & Says yes & Precision & Recall & F1\\
+\midrule
+LTS Shark & 14,990 & 611 & 0.93 & 0.85 & 0.89\\
+Toxic Conversations & 99,583 & 21,178 & 0.25 & 0.68 & 0.37\\
+Jigsaw threat & 159,571 & 2,378 & 0.17 & 0.85 & 0.28\\
+Jigsaw severe & 159,571 & 17,275 & 0.16 & 0.91 & 0.27\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Qwen labels: mean of 90 runs. True positives per call are counted with gold labels; ``Said'' is the rate Qwen reported. ``Above'', $^\dagger$ and bold as in Table~\ref{tab:gold}.}
+\label{tab:qwen}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Method & True/call & Said/call & Kinds & F1 & Above\\
+\midrule
+Chung (random + LR) & 0.021 & 0.094 & 0.447 & 0.275 & --\\
+LTS (bandit + BERT)$^\dagger$ & 0.050 & 0.183 & 0.566 & 0.260 & --\\
+Keyword rules (Qwen) & 0.036 & 0.141 & 0.467 & 0.143 & 3\\
+AnchorAL, query start & 0.056 & 0.239 & 0.481 & 0.345 & 7\\
+AnchorAL, oracle start$^\dagger$ & 0.051 & 0.205 & 0.561 & 0.351 & 8\\
+SEALS & \textbf{0.217} & 0.530 & \textbf{0.764} & 0.395 & \textbf{13}\\
+\midrule
+QSB & 0.166 & 0.444 & 0.737 & 0.392 & 12\\
+QSB+BERT$^\dagger$ & 0.166 & 0.444 & 0.737 & 0.366 & 10\\
+QSB-Auto (LR) & 0.112 & 0.296 & 0.669 & 0.370 & 9\\
+QSB-Auto (hybrid)$^\dagger$ & 0.112 & 0.296 & 0.669 & 0.385 & 9\\
+QSB-Anchor & 0.149 & 0.410 & 0.718 & 0.387 & \textbf{13}\\
+QSB-Synth (= F1 mode) & 0.185 & 0.461 & 0.747 & \textbf{0.396} & \textbf{13}\\
+F1 mode + BERT$^\dagger$ & 0.185 & 0.461 & 0.748 & 0.374 & 11\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With every label coming from Qwen2.5-14B the ranking holds: QSB beats both papers on all three values in 12 of 18 settings (Table~\ref{tab:qwen}). Qwen is a demanding labeler (Table~\ref{tab:labeler}): it agrees with the experts on Shark but over-calls toxicity, saying yes to 21\% of Toxic and 11\% of Jigsaw severe rows. QSB still beats LTS on true positives per call 88--1, kinds 56--20 and F1 73--17, and Chung et al.\ 89--0, 73--7 and 75--15 (all $p<10^{-4}$). Two settings join the losses, both at 2,000 labels: Jigsaw severe at its natural rate and Toxic at 1\%. False alarms hurt every adaptive sampler, because wrong answers become wrong rewards: QSB's true positives per call drop from 0.192 to 0.166, and AnchorAL's (query start) from 0.098 to 0.056. Random sampling picks the same rows under either labeler, but its proxy still learns the false alarms (F1 0.308 to 0.275). QSB-Switch's F1 mode (QSB-Synth, 0.396) and SEALS (0.395) tie for the best F1 of all methods, while the F1 mode with BERT falls to 0.374 (Section~\ref{sec:res-switch}).
+
+\subsection{Against AnchorAL, and QSB-Anchor}
+\label{sec:res-anchor}
+
+\begin{table*}[t]
+\caption{QSB (LR) paired against other samplers over 90 runs per label source: wins--losses, with the mean difference (QSB minus the other method) in parentheses.}
+\label{tab:paired}
+\footnotesize
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+QSB (LR) against & Labels & Positives per call & Kinds & Gold F1\\
+\midrule
+AnchorAL, query start & gold & 66--22 (+0.094) & 55--15 (+0.100) & 43--44 (+0.013)\\
+ & Qwen & 87--2 (+0.110) & 76--6 (+0.256) & 72--18 (+0.047)\\
+AnchorAL, oracle start & gold & 60--29 (+0.088) & 44--27 (+0.026) & 31--55 ($-$0.024)\\
+ & Qwen & 85--5 (+0.115) & 70--8 (+0.176) & 72--18 (+0.041)\\
+QSB-Anchor & gold & 47--39 (+0.015) & 24--29 ($-$0.003) & 36--50 ($-$0.010)\\
+ & Qwen & 65--22 (+0.017) & 35--25 (+0.018) & 55--33 (+0.005)\\
+SEALS & gold & 15--72 ($-$0.045) & 26--39 (+0.008) & 56--30 (+0.036)\\
+ & Qwen & 6--81 ($-$0.051) & 24--39 ($-$0.028) & 42--47 ($-$0.004)\\
+Keyword rules (Qwen) & gold & 83--5 (+0.156) & 73--9 (+0.284) & 69--20 (+0.206)\\
+ & Qwen & 88--1 (+0.130) & 69--9 (+0.269) & 82--8 (+0.248)\\
+QSB-Synth & gold & 19--64 ($-$0.020) & 25--31 ($-$0.026) & 43--42 (0.000)\\
+ & Qwen & 29--51 ($-$0.020) & 26--33 ($-$0.010) & 45--43 ($-$0.004)\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:paired} pairs QSB against the other samplers. On average QSB finds more positives and more kinds than AnchorAL under both label sources, though not in every setting: with gold labels it is not ahead of the oracle start on kinds in 9 of 18 settings. On F1 it ties AnchorAL's fair query start with gold labels (43--44), trails the oracle start (31--55, $p=0.013$), and beats both starts with Qwen labels (72--18). QSB is above the query start on all three values in 6 of 18 settings with gold labels and in 15 with Qwen labels, and above the oracle start in 2 and 13. AnchorAL labels the rows the model is least sure about, which sharpens the decision boundary; QSB labels the rows most likely to be positive. QSB+BERT ties the oracle start on F1 (42--44, $p=0.91$) and beats the query start (57--28, $p=0.002$). With Qwen labels AnchorAL's true positives per call halve (query start: 0.098 to 0.056) and fall to 0.002--0.015 on Jigsaw severe.
+\textbf{QSB-Anchor} adds AnchorAL's uncertainty picks to QSB. It gives a small, non-significant F1 gain with clean labels (50--36 against plain QSB, $p=0.16$) and a significant loss with Qwen labels (F1 33--55, $p=0.03$, and fewer true positives per call in 65 of 87 decided runs), so it is not a better default than plain QSB.
+\subsection{SEALS and LLM-written assets}
+\label{sec:res-seals}
+SEALS beats QSB on true positives per call under both label sources ($p=4\times10^{-10}$ with gold labels, $7\times10^{-18}$ with Qwen labels), on all four tasks: with gold labels Jigsaw threat 0.154 against QSB's 0.088, Jigsaw severe 0.308 against 0.248, Toxic 0.242 against 0.178, and Shark 0.211 against 0.203. On the Jigsaw tasks it also covers more kinds (0.89 against 0.76--0.83). QSB beats SEALS on gold F1 with gold labels (56--30, $p=0.007$), a lead that comes from Shark (0.75 against 0.67) and Toxic (0.14 against 0.11); with Qwen labels the two tie (42--47, $p=0.67$). A likely explanation, which Section~\ref{sec:res-tradeoff} supports: SEALS spends every label on its likeliest candidates, while QSB spends 15\% on random rows and more on exploring clusters. That costs QSB positives but gives its LR proxy a more representative sample. SEALS's LLM tokens per true positive are correspondingly 18\% lower than QSB's (1,255 against 1,525 with gold labels).
+
+\textbf{Keyword rules written by Qwen} find 0.036 true positives per call, between Chung et al.\ and LTS, and give the worst F1 of any method (0.21 with gold labels); every comparison with QSB has $p<10^{-6}$. Two problems are visible in the assets. First, 8 of the 135 keywords came back censored with asterisks (7 of 40 for Jigsaw severe), so they never match real comments. Second, on Shark the rules do worse than random sampling (0.008 true positives per call against Chung et al.'s 0.022): the listings the keywords match are mostly not real shark, ray or chimaera products, which is exactly the distinction the task turns on.
+
+\textbf{Synthetic positives.} Seeding QSB from the rows nearest Qwen's 20 examples, rather than nearest the query, finds 0.020 more true positives per call (64--19, $p=7\times10^{-7}$) and lifts QSB to 15 of 18 settings above both papers; F1 is unchanged (42--43). The gain comes despite errors in the examples: 5 of the 20 Shark ``positives'' break an explicit exclusion of the task definition (2 fossils, 2 single-tooth items, 1 sculpture), and 3 more are borderline. An LLM writing examples follows the obvious reading of a predicate, not its fine exclusions; the examples help as a starting point because the labeler still judges every row they lead to. The Jigsaw severe examples contain slurs, as the task requires, and are not reproduced here.
+
+\subsection{Budget curve: 500 to 5,000 labels}
+\label{sec:res-budget}
+
+\begin{table*}[t]
+\caption{Budget curve, gold labels, mean of 45 runs per cell (9 settings $\times$ 5 seeds).}
+\label{tab:budget}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+ & 500 & 1,000 & 2,000 & 5,000\\
+\midrule
+Positives per call: Chung / LTS / SEALS / QSB & 0.022 / 0.044 / 0.280 / 0.221 & 0.020 / 0.066 / 0.249 / 0.204 & 0.020 / 0.058 / 0.194 / 0.163 & 0.019 / 0.054 / 0.122 / 0.106\\
+Kinds: Chung / LTS / SEALS / QSB & 0.32 / 0.36 / 0.59 / 0.62 & 0.41 / 0.50 / 0.80 / 0.78 & 0.58 / 0.62 / 0.90 / 0.89 & 0.75 / 0.84 / 0.97 / 0.95\\
+Gold F1: Chung / LTS / SEALS / QSB & 0.251 / 0.185 / 0.317 / 0.380 & 0.301 / 0.276 / 0.390 / 0.420 & 0.364 / 0.319 / 0.445 / 0.455 & 0.404 / 0.440 / 0.473 / 0.467\\
+Gold F1: QSB+BERT / QSB-Auto (hybrid) & 0.381 / 0.408 & 0.432 / 0.452 & 0.503 / 0.487 & 0.522 / 0.498\\
+QSB above both papers (of 9): gold / Qwen & 7 / 7 & 7 / 6 & 7 / 5 & 6 / 5\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+More labels make the problem easier for every method, so the gaps narrow, but QSB stays above both papers on all three values in most settings at every budget (Table~\ref{tab:budget}). QSB's lead over Chung et al.\ in positives per call falls from 10$\times$ at 500 labels to 5.4$\times$ at 5,000, because QSB has used up the easiest clusters; Chung et al.'s rate is flat by construction, since random sampling finds positives at the base rate. LTS gains the most F1 from more labels (0.185 to 0.440) and at 5,000 comes within 0.03 of QSB. SEALS stays ahead of QSB on positives per call at every budget, and QSB's F1 lead over it shrinks from 0.06 at 500 labels to 0.01 at 2,000 and none at 5,000. Among the BERT routes, QSB+BERT overtakes QSB-Auto's hybrid from 2,000 labels on, so a BERT proxy is worth its cost once there are enough labelled positives. With Qwen labels the shape is the same: QSB stays above both papers in 5 of 9 settings at 2,000 and 5,000 labels, and at 5,000 its F1 is 0.41, against 0.42 for SEALS and 0.33--0.34 for the papers.
+
+\subsection{QSB-Switch}
+\label{sec:res-switch}
+
+\begin{table}[t]
+\caption{QSB-Switch's F1 mode across budgets: F1, mean of 45 runs per cell. ``Best other'' is the best F1 among the other methods without $^\dagger$. The 1,000 and 5,000 budgets were never used for choosing.}
+\label{tab:switch}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrc@{}}
+\toprule
+ & \multicolumn{2}{c}{Gold labels} & \multicolumn{2}{c}{Qwen labels} & + BERT$^\dagger$\\
+Budget & F1 mode & Best other & F1 mode & Best other & gold / Qwen\\
+\midrule
+500 & 0.380 & 0.399$^{a}$ & \textbf{0.369} & 0.366$^{d}$ & 0.419 / 0.361\\
+1,000 & 0.428 & 0.434$^{b}$ & 0.408 & 0.409$^{e}$ & 0.466 / 0.397\\
+2,000 & 0.453 & 0.461$^{c}$ & 0.422 & 0.425$^{d}$ & 0.509 / 0.388\\
+5,000 & 0.466 & 0.473$^{d}$ & 0.418 & 0.425$^{d}$ & 0.528 / 0.413\\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\raggedright\scriptsize $^{a}$QSB-Anchor; $^{b}$AnchorAL, query start; $^{c}$QSB-Auto (LR); $^{d}$SEALS; $^{e}$QSB.
+\end{table}
+
+\begin{table}[t]
+\caption{QSB-Switch's three modes at the headline budgets (90 runs per label source). True positives per call and kinds with gold labels; seconds per query once the table's embeddings exist. Best of the three modes in bold; the last row adds BERT and 600 expert rows ($^\dagger$).}
+\label{tab:moderes}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & & & F1 & F1 & s /\\
+Mode & Pos./call & Kinds & (gold) & (Qwen) & query\\
+\midrule
+F1 (default) & 0.212 & 0.78 & \textbf{0.417} & 0.396 & 3.4$^\ast$\\
+Positives (SEALS) & \textbf{0.237} & 0.74 & 0.381 & 0.395 & 3.1$^\ast$\\
+Kinds (5\% random) & 0.229 & \textbf{0.81} & 0.415 & \textbf{0.409} & 3.4$^\ast$\\
+\quad F1 + BERT (GPU used)$^\dagger$ & 0.212 & 0.78 & 0.464 & 0.374 & 52.5\\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\raggedright\scriptsize $^\ast$Loop run on CPU nodes, as in Table~\ref{tab:speed}; on the A100 nodes the F1 mode takes 13.3\,s. The kinds mode's values come from the design-value sweep (Section~\ref{sec:res-sweep}).
+\end{table}
+
+\textbf{Each mode on its own value.} Table~\ref{tab:moderes} puts the three modes side by side. The positives mode finds the most true positives per call (0.237) and the kinds mode covers the most kinds (0.81); the positives mode pays with the lowest F1. The F1 and kinds modes differ only in their random share (15\% against 5\%), and their F1 is the same within noise (gold labels: 0.417 against 0.415; Qwen labels: 0.396 against 0.409, 28--41 on the held-out seeds, $p=0.15$). We keep the F1 mode's designed 15\%: more random rows raise gold-label F1 (30\%: $+0.016$, Section~\ref{sec:res-sweep}), but that value was not chosen on seed 0. Across budgets the F1 mode's F1 is within 0.02 of the best method without $^\dagger$, and with Qwen labels within 0.007 (Table~\ref{tab:switch}).
+
+\textbf{Within the handout's range.} In the seven settings with 0.3--1.9\% positives (14 cells at the headline budgets), the F1 mode beats both papers on all three values in all 14 cells with gold labels and in 13 with Qwen labels (not Jigsaw severe at 1.9\% with 2,000 labels). With Qwen labels it beats Chung et al.\ and LTS on true positives per call 69--0 against each, kinds 67--3 and 52--6, and F1 67--3 and 66--4 (all $p<10^{-9}$). SEALS is at least as strong there with Qwen labels: against it the F1 mode has fewer true positives per call (0.115 against 0.141; 8--59), equal kinds (0.714 against 0.730; 20--29, $p=0.25$) and a slightly lower F1 (0.362 against 0.371; 24--46, $p=0.01$). With gold labels the F1 mode beats SEALS on F1 (0.394 against 0.352; 49--19, $p=4\times10^{-4}$).
+
+\textbf{A perfect and a noisy labeler.} The gold-label runs stand in for a perfect LLM. With them a BERT final proxy on the F1 mode's rows adds 0.047 F1 (Table~\ref{tab:moderes}), but it needs LTS's 500 expert rows for early stopping and a 100-row labeler audit, which an LLM-only budget does not provide. With Qwen's labels the same BERT learns the false alarms and falls to 0.374 (Jigsaw severe: 0.21 against 0.29 with LR). In a needle table even a fairly precise LLM gives many false alarms: at 0.3\% positives, Qwen's 1.2\% false-alarm rate on Jigsaw threat leaves only 17\% of its ``yes'' answers right. A stronger LLM should move the results toward the gold-label runs, by an amount that depends on its false-alarm rate relative to the positive rate; we have not tested one.
+
+\subsection{Why no method tops all three values}
+\label{sec:res-tradeoff}
+Two short arguments show that the three values pull apart; a fit on our runs then measures how much.
+
+\textbf{Positives per call against kinds.} Let kind $j$ yield positives at rate $q_j$ where a sampler searches for it, with $q_1$ the easiest. Finding at least one positive of kind $j$ with probability $1-\delta$ needs about $\ln(1/\delta)/q_j$ labels, each of which yields $q_j$ positives instead of $q_1$. With budget $B$,
+\begin{equation}
+\mathrm{ppc}\;\le\;q_1-\frac{\ln(1/\delta)}{B}\sum_{j\in\mathrm{covered},\,j\neq1}\Big(\frac{q_1}{q_j}-1\Big).
+\end{equation}
+Every rare kind covered costs positives per call. The cost grows with how much harder the kind is to find ($q_1/q_j$) and shrinks as $1/B$, which matches the budget curve, where kinds converge for every method at 5,000 labels.
+
+\textbf{Positives per call against F1.} The proxy is trained on the sampled rows but judged on the whole table. Let a region holding a share $\rho$ of the table contain the positives, with positive rates $q_1$ inside and $q_0$ outside. Reaching a given ppc requires putting a share $a=(\mathrm{ppc}-q_0)/(q_1-q_0)$ of the labels in that region. By Cauchy--Schwarz, the divergence that governs learning under distribution shift~\cite{cortes2010} satisfies
+\begin{equation}
+d_2(P_{\mathrm{table}}\,\|\,P_{\mathrm{sample}})\;\ge\;\frac{(1-\rho)^2}{1-a}+\frac{\rho^2}{a},
+\end{equation}
+and the error bound grows as $\sqrt{d_2/B}$. As ppc approaches $q_1$, $a$ approaches 1 and the bound grows without limit. At the extreme $\mathrm{ppc}=1$, every labelled row is positive and the best any proxy can do is to say ``yes'' to everything: F1 $=2\pi/(1+\pi)$, about 0.01 at 0.5\% prevalence. Both are upper bounds: they show that the guarantee weakens with exploitation, not that F1 must fall. Kinds and F1 mostly move together, since a proxy cannot recognise kinds it never saw.
+
+\begin{table}[t]
+\caption{Sample spread, gold labels, budgets 500 and 2,000. Spread $=n_{\mathrm{eff}}/B$; ``Unsampled'' is the share of the test set in clusters the sample never touched. $^\dagger$ as in Table~\ref{tab:gold}.}
+\label{tab:spread}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Method & Pos./call & Spread & Unsampled & Kinds & F1\\
+\midrule
+SEALS & \textbf{0.237} & 0.20 & 23\% & 0.74 & 0.381\\
+QSB-Pool & 0.225 & 0.26 & 12\% & 0.70 & 0.396\\
+QSB-Synth (F1 mode) & 0.212 & 0.60 & 1\% & \textbf{0.78} & 0.417\\
+QSB & 0.192 & 0.62 & 1\% & 0.75 & 0.417\\
+AnchorAL, oracle start$^\dagger$ & 0.104 & 0.25 & 4\% & 0.73 & \textbf{0.441}\\
+Chung (random) & 0.021 & \textbf{0.80} & 0\% & 0.45 & 0.308\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Measured on our runs.} The LR-only methods were re-run on the A100 nodes, reproducing the same rows (F1 within 0.004), to record how far each labelled sample is from the test distribution. \emph{Spread} is the Kish effective sample size~\cite{kish1965} of the labelled rows, importance-weighted to the test distribution over QSB's 50 k-means clusters, divided by the budget (Table~\ref{tab:spread}). A regression within each setting, over the 885 gold runs that found at least one positive (setting means removed), gives
+\begin{equation}
+F_1\approx\alpha_{\mathrm{setting}}+0.081\ln(\text{positives found})+0.111\,\frac{n_{\mathrm{eff}}}{B}\quad(R^2=0.45),
+\end{equation}
+and $n_{\mathrm{eff}}/B\approx\beta_{\mathrm{setting}}-0.73\,\mathrm{ppc}$ ($r=-0.31$). F1 rewards both finding positives and keeping the sample representative. Random sampling has the most spread and too few positives; SEALS has the most positives and the least spread; F1 peaks between them. The fit predicts QSB's F1 lead over SEALS at $+0.03$, against $+0.036$ observed. Because spread and positives per call correlate only at $r=-0.31$, spread depends on \emph{how} a sampler exploits: QSB-Synth raises positives per call through better seeds while keeping QSB's spread, so it keeps QSB's F1 with more positives. With gold labels the method with the most positives per call (SEALS) has a lower F1 than the best method without $^\dagger$ from 500 to 2,000 labels (by 0.016--0.082), which is the empirical case for separate modes.
+
+\subsection{Design-value sweep}
+\label{sec:res-sweep}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.5\textwidth]{sweep_curves.png}
+\caption{QSB-Synth with one design value changed (LR proxy; 9 settings $\times$ budgets 500 and 2,000 $\times$ 5 seeds). Rows: clusters, seed share (solid: the designed cap of 3 seed rows per cluster; dashed: no cap), random share, seed cap. Columns: true positives per call, kinds, gold F1. Blue: gold labels; orange: Qwen labels. Bands: 95\% CI of the paired difference from the default on the same run.}
+\Description{A grid of line plots showing positives per call, kinds and F1 as each design value of QSB-Synth changes, for gold and Qwen labels.}
+\label{fig:sweep}
+\end{figure*}
+
+\begin{table}[t]
+\caption{Design-value sweep of QSB-Synth with an LR proxy, mean of 90 runs per label source. Defaults: 50 clusters, 10\% seeds (at most 3 per cluster), 15\% random rows.}
+\label{tab:sweep}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Design value & Pos./call & Kinds & F1 (gold) & F1 (Qwen)\\
+\midrule
+Defaults & 0.212 & 0.78 & 0.417 & 0.396\\
+5 clusters & 0.220 & 0.73 & 0.401 & 0.372\\
+300 clusters & 0.173 & 0.77 & 0.427 & 0.386\\
+No seed rows & 0.196 & 0.75 & 0.414 & 0.393\\
+50\% seed rows, no cap & 0.160 & 0.74 & 0.413 & 0.351\\
+0\% random & \textbf{0.235} & 0.80 & 0.413 & 0.405\\
+5\% random & 0.229 & \textbf{0.81} & 0.415 & \textbf{0.409}\\
+30\% random & 0.189 & 0.76 & \textbf{0.432} & 0.395\\
+100\% random & 0.028 & 0.51 & 0.369 & 0.304\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+QSB's design values were fixed before any experiment. To test them, QSB-Synth (the F1 mode) was re-run with one value changed at a time: 47 values, all 9 settings, budgets 500 and 2,000, five seeds and both label sources, 8,460 runs and 4.6 CPU-hours. Every default point reproduced the earlier QSB-Synth runs exactly (Figure~\ref{fig:sweep}, Table~\ref{tab:sweep}).
+\begin{itemize}
+\item \textbf{Random share is the value that matters}, and it reproduces the trade-off inside one method. Going from 15\% to 0\% random raises positives per call by $0.023\pm0.007$ and kinds by $0.022\pm0.014$ with F1 unchanged; going up to 30\% raises gold-label F1 by $0.016\pm0.013$ but costs 0.023 positives per call. Past 50\% every value falls; at 100\% the sampler is close to random sampling, and F1 drops by 0.048 with gold labels and 0.091 with Qwen labels. With Qwen labels F1 starts falling earlier, from about 10\% random.
+\item \textbf{Clusters set the balance between positives and kinds.} Five clusters lose $0.052\pm0.023$ of the kinds and $0.016\pm0.008$ F1; three hundred lose $0.039\pm0.011$ positives per call. Between about 30 and 100 clusters, kinds and F1 are flat while positives per call fall slowly (0.218 to 0.201); 50 is inside that range.
+\item \textbf{Seeds help, in a wide range.} No seed rows costs $0.016\pm0.008$ positives per call, and anything from 2.5\% to 20\% of the budget performs about alike. Without the cap of 3 per cluster, larger shares hurt: at 50\%, positives per call fall by 0.052, kinds by 0.037 and Qwen-label F1 by 0.044.
+\item \textbf{Held-out check.} For each curve, the value with the best F1 on seed 0 was compared with the default on seeds 1--4. None beats the default on the paired test; the closest is 150 clusters (mean F1 0.414 against 0.403, but 72--71 runs). The 30\% random share was not chosen on seed 0 (20\% was, and lost 60--77), so the F1 mode keeps its defaults.
+\item \textbf{The kinds mode changes.} Chosen on seed 0 for kinds instead of F1, 5\% random rows give 0.034 more kinds on seeds 1--4 (57--22, $p=10^{-4}$) with F1 unchanged, so QSB-Switch's kinds mode uses 5\%.
+\item \textbf{SEALS still has the most positives per call.} With 0\% random, QSB-Synth comes within 0.002 of SEALS (0.235 against 0.237), with more kinds (0.80 against 0.74) and a higher F1 (0.413 against 0.381), but SEALS still wins the paired comparison on positives per call (58--30, $p=0.004$) and stays the positives mode.
+\end{itemize}
+
+\subsection{Where QSB loses, and what QSB-Auto fixes}
+\label{sec:res-common}
+
+\begin{table}[t]
+\caption{The settings where positives are common, gold labels: F1 / kinds, mean of 5 seeds.}
+\label{tab:common}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Setting, budget & Chung & LTS & QSB & QSB-Auto (hyb.)\\
+\midrule
+Toxic 7.9\%, 500 & 0.30 / 0.86 & 0.06 / 0.86 & 0.26 / 0.94 & \textbf{0.38} / 0.93\\
+Toxic 7.9\%, 2,000 & 0.34 / 1.00 & 0.53 / 1.00 & 0.30 / 1.00 & \textbf{0.57} / 1.00\\
+Shark 5.5\%, 500 & 0.74 / 0.75 & 0.74 / 0.74 & 0.66 / 0.73 & \textbf{0.80} / 0.63\\
+Shark 5.5\%, 2,000 & 0.77 / 0.95 & 0.79 / 0.96 & 0.82 / 0.95 & \textbf{0.83} / 0.96\\
+Severe 1.9\%, 500 & 0.41 / 0.39 & 0.30 / 0.64 & 0.41 / 0.84 & 0.41 / 0.80\\
+Severe 1.9\%, 2,000 & 0.38 / 0.87 & 0.35 / 0.82 & 0.48 / 1.00 & 0.48 / 1.00\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With gold labels QSB loses only where positives are common, and QSB-Auto's hybrid recovers the F1 there: it beats the better paper's F1 by 0.04--0.08 in all four common-positive cells (Table~\ref{tab:common}), although it does not fully recover kinds on Shark at 500 labels. QSB loses there because every bought positive is rewarded: when positives are everywhere, the bandit mines a few rich clusters, and the LR proxy is trained on a positive-heavy, unrepresentative sample. QSB still finds 1.6--5.6$\times$ more true positives per call than the better paper in these cells. With gold labels the switch fired on every Toxic and Shark natural run, on 1 of 10 Jigsaw severe natural runs, and on no needle-setting run, so needle queries keep plain QSB and its cost (the hybrid, GPU used, takes 68\,s per query on average against QSB's 59\,s). With Qwen labels it fired on every Toxic and Jigsaw severe run, including the 0.5\% and 1\% needle settings, because the bound is computed from the labeler's answers. Those false switches cut QSB-Auto's true positives per call outside the two common-positive settings from 0.099 (plain QSB) to 0.065.
+
+\subsection{Speed and token cost}
+\label{sec:res-speed}
+
+\begin{table*}[t]
+\caption{Wall-clock seconds per query (gold labels, mean of 90 runs) and LLM tokens per true positive found (all runs pooled). Methods marked $^\ast$ ran their loops on separate CPU nodes, about 3$\times$ faster for this work than the A100 nodes' CPUs, so their loop times are not comparable with QSB's. $^\dagger$As in Table~\ref{tab:gold}.}
+\label{tab:speed}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+ & & & & Final & Proxy & & Per query, & \multicolumn{2}{c}{Tokens per TP}\\
+Method & Embedding & Prep & Loop & training & on table & Total & emb.\ reused & gold & Qwen\\
+\midrule
+Chung (random + LR) & 46.4 & 0 & 0.03 & 0.2 & 0.01 & 46.7 & 0.2 & 13,367 & 13,367\\
+LTS (bandit + BERT; GPU used) & -- & 55.2 (LDA) & 104.3 & in loop & 36.5 & 196.0 & 196.0 & 4,959 & 5,157\\
+Keyword rules (Qwen)$^\ast$ & 46.4 & 0 & 2.2 & 0.01 & 0.00 & 48.7 & 2.2 & 9,658 & 9,658\\
+AnchorAL, query start$^\ast$ & 46.4 & 2.0 & 3.1 & 0.01 & 0.00 & 51.6 & 5.1 & 2,841 & 6,124\\
+AnchorAL, oracle start$^\ast$ & 46.4 & 0 & 3.2 & 0.01 & 0.00 & 49.6 & 3.2 & 2,641 & 6,273\\
+SEALS$^\ast$ & 46.4 & 0 & 3.1 & 0.01 & 0.00 & 49.6 & 3.1 & \textbf{1,255} & \textbf{1,447}\\
+QSB & 46.4 & 2.2 & 10.6 & 0.2 & 0.01 & 59.5 & 13.0 & 1,525 & 1,869\\
+QSB+BERT (GPU used) & 46.4 & 2.2 & 10.6 & 21.0 & 36.5 & 116.8 & 70.4 & 1,525 & 1,869\\
+QSB-Auto (hybrid; GPU used) & 46.4 & 2.2 & 10.0 & 4.0 & 5.1 & 67.7 & 21.2 & 1,892 & 2,904\\
+QSB-Anchor$^\ast$ & 46.4 & 2.1 & 3.0 & 0.01 & 0.00 & 51.6 & 5.1 & 1,598 & 2,062\\
+QSB-Synth (= F1 mode)$^\ast$ & 46.4 & 2.1 & 1.3 & 0.01 & 0.00 & 49.8 & 3.4 & 1,420 & 1,681\\
+F1 mode + BERT (GPU used)$^\dagger$ & 46.4 & 2.2 & 10.8 & 18.0 & 21.5 & 98.9 & 52.5 & 1,420 & 1,681\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+On an A100, QSB needs 59\,s per query against LTS's 196\,s (GPU used; 3.3$\times$ faster), and 13\,s once the table's embeddings exist (15$\times$), which is the case Chung et al.\ assume (Table~\ref{tab:speed}). LTS's cost is BERT in the loop (inference and fine-tuning in every round) plus LDA; its paper reports 0.77--4.81 hours per task. QSB-Switch's F1 mode is QSB-Synth: 3.4\,s per query with embeddings reused on the CPU nodes, and 13.3\,s on the A100 nodes like QSB; adding BERT would bring it to 52.5\,s (GPU used). LLM time is the same for every method, since all buy the same number of labels: 0.0127\,s per row batched for Qwen2.5-14B on one A100 (about 16\,s per run), or 0.50\,s median latency per serial Gemini call.
+
+\textbf{Tokens.} Qwen's tokenizer counted the exact prompt and answer tokens of every row a method bought: 263--289 per call (one row per prompt, 2--5 answer tokens), about 135K per run at 500 labels and 540K at 2,000. Labelling all 434K rows once took 123M tokens and 1.3 A100-hours. Every method spends about the same per label, but QSB needs 3.3$\times$ fewer tokens per true positive than LTS and 8.8$\times$ fewer than Chung et al.; SEALS, which finds the most positives, needs 18\% fewer than QSB. At Gemini Flash-Lite prices a run costs a few US cents; LTS's paper reports \$0.02 per GPT-4 label, or \$10 per 500-label run.
+
+\subsection{Limitations}
+\label{sec:discussion}
+\label{sec:limits}
+\begin{itemize}
+\item \textbf{Seeds and statistics.} Sign tests over 90 paired runs carry the main claims, but they treat runs within a setting as independent, so the $p$-values are optimistic; single-setting differences of a few points are within seed noise.
+\item \textbf{One open-weight labeler.} Qwen2.5-14B over-calls toxicity (precision 0.16--0.25), so a stronger labeler may change the size of the gaps. Label noise hurts QSB more than SEALS: flipping 5\% of the labels on 20 Newsgroups at 1\% cut QSB's F1 from 0.472 to 0.329 and SEALS's from 0.437 to 0.403.
+\item \textbf{Not the papers' exact systems, and a weak embedding.} We compare sampling strategies under identical labels and data, not the full published systems (Section~\ref{sec:protocol}). MiniLM-L6 is a bottleneck: on Toxic at 1\%, an LR proxy trained on every row's label reaches only 0.068 F1, and at 0.1\% every method had F1 0. A BERT proxy helps there (with gold labels, BERT on the F1 mode's rows lifts Toxic at 1\% from 0.130 to 0.234 at 2,000 labels).
+\item \textbf{Range and labels.} The rarest rate is 0.30\%, while the handout asks about 0.1--5\%. Only Shark's 499 test ads were labelled by experts; its positives per call and kinds use the labels shipped with LTS's data, and its 20\%-positive test set makes its F1 not comparable with the other datasets'.
+\item \textbf{The kinds metric.} Kinds are k-means groups in the same MiniLM space in which QSB clusters, which may favour QSB. Where human subtypes exist they agree: on Jigsaw severe's three subtypes at 0.5\%, an early run had QSB cover all three and random sampling 1.8 on average.
+\item \textbf{Generous to the baselines.} LTS gets a free 500-row expert set (also used for its early stopping and reward), dynamic padding and fp16; AnchorAL's oracle start gets 5 known positives and 95 known negatives. QSB and QSB-Switch use no human labels; only the BERT variants ($^\dagger$) do.
+\item \textbf{Selection on the test settings.} The F1 mode's engine and the kinds mode's random share were chosen on seed 0 of the same settings, because 20 Newsgroups cannot measure kinds; seeds 1--4 and the 1,000 and 5,000 budgets are the clean test. Dropping the BERT route was decided after seeing the results; it removes a component rather than tuning one.
+\end{itemize}
+
+\subsection{Summary}
+\label{sec:conclusion}
+The answer to the project's question is yes for needles, at query-engine speed and with LLM labels only. With gold labels QSB beats Chung et al.\ and LTS on positives per call, kinds and gold F1 in 14 of 18 settings, including every setting with at most 1.9\% positives, and runs 3.3$\times$ faster than LTS (GPU used; 15$\times$ once embeddings exist); with Qwen labels it wins in 12 of 18. No single method tops all three values, because exploiting known positives narrows the sample the proxy learns from. QSB-Switch therefore has three modes and puts F1 first: within the handout's range its F1 mode beats both papers on all three values in 14 of 14 settings with gold labels and 13 of 14 with Qwen labels. With Qwen's noisy labels SEALS's neighbour search matches it; making QSB robust to the labeler's false alarms is the next step.
+
+%% =====================================================================
+\section{Author Contributions}
+\label{sec:contrib}
+\textbf{Heyao Tang} collected, prepared and analysed the datasets; built the core QSB sampler; ran the baselines from other papers and measured positives per call, kinds and F1 for core QSB, Chung et al.\ and LTS; and wrote the first version of the report, covering core QSB and its comparison with Chung et al.\ and LTS. \textbf{Shuhan Cai} built all QSB variants on top of Heyao's core QSB (QSB+BERT, QSB-Auto, QSB-Synth, QSB-Anchor, QSB-Pool) and QSB-Switch with its three modes; did all of the LLM work (Qwen2.5-14B labelling, the LLM-written keywords and examples, and the Gemini calibration); ran the baselines from other papers and the experiments on NYU's Burst cluster; measured all other results, including speed and token cost; developed the analysis of the trade-off between the three values; revised the report into this version; made the slides; and prepared the GitHub repository and its reproducibility instructions. \textbf{Raffael Davila} wrote the related work and the background analysis.
+
+%% =====================================================================
+\section{Reproducibility}
+\label{app:repro}
+Code, per-run results and the sources of this report are in the project repository, \url{https://github.com/shuhancai183/Data-Engineering-Final-Project}. \path{code/Data-Engineering-Final-Project-core/} holds the QSB library (samplers, LR proxy, data preparation, embeddings); \path{code/repro/} the experiment runner \path{run_repro.py}, every method, Qwen labelling and the scripts behind every table and figure; \path{code/hpc/} the Slurm jobs for NYU Burst; and \path{results/} the per-run CSVs, summaries and Qwen's keywords and examples. \path{code/README.md} gives step-by-step instructions and a quick check: on a CPU-only laptop, Shark at seed 0 reproduces the published runs of Chung et al., QSB, SEALS and QSB-Synth exactly in about three minutes (from \path{code/}):
+{\footnotesize
+\begin{verbatim}
+python repro/run_repro.py --labeler reference \
+  --seeds 0 --budgets 500 2000 --tasks lts_shark \
+  --pos-rates natural --methods chung qsb seals \
+  qsb_synth --tag check
+\end{verbatim}
+}
+
+%% =====================================================================
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
